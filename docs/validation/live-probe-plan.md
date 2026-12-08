@@ -137,3 +137,14 @@
 | `F-Sonnet-Debug` | 위와 같음 | high | 위와 같음 |
 
 크레딧이 차감되면 그 경로는 바로 되돌리고(백업 config 복원) 결과를 여기에 기록합니다.
+
+### 결과 (2026-12-09, 적용 직후 첫 실호출)
+
+경로마다 터미널 도구를 한 번 쓰고 한 줄로 답하는 작업을 보냈습니다. 자식 모델의 자기 보고 대신 Hermes `agent.log` 로 실제 공급자와 모델을 확인했습니다.
+
+| 경로 | 로그상 공급자 / 모델 | 결과 |
+|---|---|---|
+| `F-Sonnet-Code` | claude-subscription-directsdk-experimental (`process://`) / claude-sonnet-5-5 | 도구 왕복 통과, API 2회, 8.7초 |
+| `F-Sol-Standard` | openai-codex (`chatgpt.com/backend-api/codex`) / gpt-6.2-sol | 도구 왕복 통과, API 2회, 10.1초 |
+
+`F-Astra-Deep`·`F-Sonnet-Debug` 와 구조화 출력 단계, 그리고 사용량이 플랜 한도에서 빠졌는지(크레딧 차감 여부)는 아직 확인하지 않았습니다.
