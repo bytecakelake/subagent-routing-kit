@@ -146,5 +146,7 @@
 |---|---|---|
 | `F-Sonnet-Code` | claude-subscription-directsdk-experimental (`process://`) / claude-sonnet-5-5 | 도구 왕복 통과, API 2회, 8.7초 |
 | `F-Sol-Standard` | openai-codex (`chatgpt.com/backend-api/codex`) / gpt-6.2-sol | 도구 왕복 통과, API 2회, 10.1초 |
+| `F-Astra-Deep` | openai-codex / gpt-6.2-astra | 도구 왕복 통과, API 2회, 5.9초 |
+| `F-Sonnet-Debug` | claude-subscription-directsdk-experimental / claude-sonnet-5-5 | 도구 왕복 통과, API 2회, 9.4초 |
 
-`F-Astra-Deep`·`F-Sonnet-Debug` 와 구조화 출력 단계, 그리고 사용량이 플랜 한도에서 빠졌는지(크레딧 차감 여부)는 아직 확인하지 않았습니다.
+구조화 출력 단계와 사용량이 플랜 한도에서 빠졌는지(크레딧 차감 여부)는 아직 확인하지 않았습니다.
