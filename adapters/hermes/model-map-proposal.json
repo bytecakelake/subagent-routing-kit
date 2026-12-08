@@ -2,7 +2,7 @@
   "options": [
     {
       "name": "F-Sol-Standard",
-      "description": "Hard design, evidence cross-checking. Mid tier is not enough but max reasoning is unnecessary. Avoid: Short summaries, simple extraction. reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
+      "description": "Hard design, evidence cross-checking. Mid tier is not enough but max reasoning is unnecessary. Avoid: Short summaries, simple extraction. tier=Frontier; reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
       "provider": "openai-codex",
       "model": "gpt-6.2-sol",
       "reasoning_effort": "medium",
@@ -16,7 +16,7 @@
     },
     {
       "name": "F-Astra-Deep",
-      "description": "Conflicting constraints, hard root-cause analysis, final review where failure is costly. Avoid: Repeated retries of the same task, time-sensitive simple work. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
+      "description": "Conflicting constraints, hard root-cause analysis, final review where failure is costly. Avoid: Repeated retries of the same task, time-sensitive simple work. tier=Frontier; reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
       "provider": "openai-codex",
       "model": "gpt-6.2-astra",
       "reasoning_effort": "high",
@@ -30,7 +30,7 @@
     },
     {
       "name": "F-Sonnet-Code",
-      "description": "Multi-file implementation, refactoring, code review. Use after a smaller model fails. Avoid: One-line edits, bulk document cleanup. reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
+      "description": "Multi-file implementation, refactoring, code review. Use after a smaller model fails. Avoid: One-line edits, bulk document cleanup. tier=Frontier; reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
       "provider": "claude-subscription-directsdk-experimental",
       "model": "claude-sonnet-5-5",
       "reasoning_effort": "medium",
@@ -44,7 +44,7 @@
     },
     {
       "name": "F-Sonnet-Debug",
-      "description": "Hard-to-reproduce bugs, complex code paths, design flaw analysis. Avoid: Narrow mechanical code changes. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
+      "description": "Hard-to-reproduce bugs, complex code paths, design flaw analysis. Avoid: Narrow mechanical code changes. tier=Frontier; reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
       "provider": "claude-subscription-directsdk-experimental",
       "model": "claude-sonnet-5-5",
       "reasoning_effort": "high",
@@ -58,7 +58,7 @@
     },
     {
       "name": "F-Opus-Deep",
-      "description": "Highest-difficulty exception: long-horizon agentic work, hard design with conflicting constraints, final review where failure is costly. Use when F2 routes are not enough. Avoid: Routine implementation, anything an F1/F2 route handles. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
+      "description": "Highest-difficulty exception: long-horizon agentic work, hard design with conflicting constraints, final review where failure is costly. Use when F2 routes are not enough. Avoid: Routine implementation, anything an F1/F2 route handles. tier=Frontier; reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
       "provider": "claude-subscription-directsdk-experimental",
       "model": "claude-opus-5-5",
       "reasoning_effort": "high",
@@ -72,7 +72,7 @@
     },
     {
       "name": "M-Terra-Quick",
-      "description": "Code exploration and general research with clear conditions, small implementations. Avoid: Unclear architecture, final security review. reasoning=low; speed=normal(low-latency, unmeasured); billing=plan quota.",
+      "description": "Code exploration and general research with clear conditions, small implementations. Avoid: Unclear architecture, final security review. tier=Mid; reasoning=low; speed=normal(low-latency, unmeasured); billing=plan quota.",
       "provider": "openai-codex",
       "model": "gpt-6.1-terra",
       "reasoning_effort": "low",
@@ -86,7 +86,7 @@
     },
     {
       "name": "M-Terra-Balanced",
-      "description": "General multi-step implementation, combined doc and code analysis. Avoid: Simple classification, final verdicts on top-difficulty tasks. reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
+      "description": "General multi-step implementation, combined doc and code analysis. Avoid: Simple classification, final verdicts on top-difficulty tasks. tier=Mid; reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
       "provider": "openai-codex",
       "model": "gpt-6.1-terra",
       "reasoning_effort": "medium",
@@ -100,7 +100,7 @@
     },
     {
       "name": "M-Terra-Deep",
-      "description": "Many constraints, failure-cause analysis. Last step before escalating to Frontier. Avoid: Default for everything, bulk summarization. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
+      "description": "Many constraints, failure-cause analysis. Last step before escalating to Frontier. Avoid: Default for everything, bulk summarization. tier=Mid; reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
       "provider": "openai-codex",
       "model": "gpt-6.1-terra",
       "reasoning_effort": "high",
@@ -114,7 +114,7 @@
     },
     {
       "name": "M-Haiku-Quick",
-      "description": "Search digests, summaries, clear small edits. Avoid: Hard reasoning, final verdicts. reasoning=low; speed=normal(low-latency, unmeasured); billing=plan quota.",
+      "description": "Search digests, summaries, clear small edits. Avoid: Hard reasoning, final verdicts. tier=Mid; reasoning=low; speed=normal(low-latency, unmeasured); billing=plan quota.",
       "provider": "claude-subscription-directsdk-experimental",
       "model": "claude-haiku-5-5",
       "reasoning_effort": "low",
@@ -128,7 +128,7 @@
     },
     {
       "name": "M-Haiku-Balanced",
-      "description": "Default route. General research and small implementations. Avoid: Final high-risk judgment, hard multi-file design. reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
+      "description": "Default route. General research and small implementations. Avoid: Final high-risk judgment, hard multi-file design. tier=Mid; reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
       "provider": "claude-subscription-directsdk-experimental",
       "model": "claude-haiku-5-5",
       "reasoning_effort": "medium",
@@ -142,7 +142,7 @@
     },
     {
       "name": "L-Luna-Extract",
-      "description": "Narrow extraction, classification, format conversion, simple edits. Parent verifies results. Avoid: Important unverified changes, hard reasoning. reasoning=low; speed=normal(low-latency, unmeasured); billing=plan quota.",
+      "description": "Narrow extraction, classification, format conversion, simple edits. Parent verifies results. Avoid: Important unverified changes, hard reasoning. tier=Low; reasoning=low; speed=normal(low-latency, unmeasured); billing=plan quota.",
       "provider": "openai-codex",
       "model": "gpt-6-luna",
       "reasoning_effort": "low",
@@ -156,7 +156,7 @@
     },
     {
       "name": "Free-Nemotron-Visual",
-      "description": "Free image/text extraction experiments. Reasoning explicitly off. Stays on the free tier. Avoid: Deadline-sensitive work, personal data, high-risk judgment. reasoning=none; speed=normal(latency-tolerant, unmeasured); billing=metered.",
+      "description": "Free image/text extraction experiments. Reasoning explicitly off. Stays on the free tier. Avoid: Deadline-sensitive work, personal data, high-risk judgment. tier=Free; reasoning=none; speed=normal(latency-tolerant, unmeasured); billing=metered.",
       "provider": "openrouter",
       "model": "nvidia/nemotron-3.5-super-vl:free",
       "reasoning_effort": "none",
@@ -165,7 +165,7 @@
     },
     {
       "name": "MM-MiMo-Inspect",
-      "description": "Simple screen, chart, and image content extraction. Reasoning off because effort levels are undisclosed. Avoid: Deep visual reasoning, assuming direct audio/video input. reasoning=none; speed=normal(low-latency, unmeasured); billing=metered.",
+      "description": "Simple screen, chart, and image content extraction. Reasoning off because effort levels are undisclosed. Avoid: Deep visual reasoning, assuming direct audio/video input. tier=Multimodal; reasoning=none; speed=normal(low-latency, unmeasured); billing=metered.",
       "provider": "openrouter",
       "model": "xiaomi/mimo-v2.6-flash",
       "reasoning_effort": "none",
@@ -174,7 +174,7 @@
     },
     {
       "name": "MM-Gemini-Inspect",
-      "description": "Complex charts, documents, screens that a cheap vision model missed. Avoid: Bulk simple OCR, composite diagrams needing advanced reasoning. reasoning=low; speed=normal(low-latency, unmeasured); billing=metered.",
+      "description": "Complex charts, documents, screens that a cheap vision model missed. Avoid: Bulk simple OCR, composite diagrams needing advanced reasoning. tier=Multimodal; reasoning=low; speed=normal(low-latency, unmeasured); billing=metered.",
       "provider": "openrouter",
       "model": "google/gemini-4-argon",
       "reasoning_effort": "low",
@@ -183,7 +183,7 @@
     },
     {
       "name": "MM-Gemini-Reason",
-      "description": "Relational reasoning across several diagrams/images, verifying visual contradictions. Avoid: Simple image description, long unbounded-cost analysis. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=metered.",
+      "description": "Relational reasoning across several diagrams/images, verifying visual contradictions. Avoid: Simple image description, long unbounded-cost analysis. tier=Multimodal; reasoning=high; speed=normal(accuracy-first, unmeasured); billing=metered.",
       "provider": "openrouter",
       "model": "google/gemini-4-argon",
       "reasoning_effort": "high",

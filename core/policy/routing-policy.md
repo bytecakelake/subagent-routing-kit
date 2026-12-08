@@ -1,38 +1,46 @@
-# Routing Policy: mapping task tiers to actually active routes
+# Routing Policy: mapping task tiers to actually registered routes
 
-This table is a proposed mapping from task tiers to the variant names in `core/spec/variant-specs.json`. It is not registration evidence. Routes registered in the current delegation tool and its runtime config take priority, and a user's configured map may hold only some of these routes. Never auto-substitute an old alias with the names below.
+Route names are local labels. Each user's configured map decides which routes exist and what they are called, and the names can change whenever the map is rebuilt. This policy therefore never names a route. Classify the task into a policy tier, then pick a registered route whose own description fits that tier. Never auto-substitute an old alias or a remembered name, and never infer a route's model, effort, or billing from its name.
 
-| Policy | Task | Preferred proposed routes |
+## Reading a route
+
+A route exported from the specs carries a description: what it is for, the cases to `Avoid:`, then `tier=<model tier>; reasoning=<effort>; speed=<service tier>(<latency intent>, measured|unmeasured); billing=<plan quota|metered>`. Choose from those fields. Where a host shows no such description, read the same fields from the route's spec entry or the host's own model settings. Where the runtime config is readable, confirm that the route's actual model and effort match the description before relying on it. Two routes with similar names can differ in model generation or billing.
+
+Model tiers in the specs: `Low`, `Mid`, `Frontier`, `Multimodal`, `Free`.
+
+## Policy tiers
+
+| Policy | Task | Route to look for |
 |---|---|---|
-| L1 | Narrow extraction / classification / transformation | L-Luna-Extract |
-| L2 | Small edit with clear scope and tests | M-Haiku-Quick; M-Terra-Quick |
-| M1 | General multi-step research / implementation | M-Haiku-Balanced; M-Terra-Quick; M-Terra-Balanced |
-| M2 | Deep logic / code analysis | M-Terra-Deep |
-| F1 | Specialist design / code implementation / cross-check | F-Sol-Standard; F-Sonnet-Code |
-| F2 | Hard problems / high-risk review | F-Astra-Deep; F-Sonnet-Debug |
-| F3 | Highest-difficulty exception | F-Opus-Deep. Pick it deliberately, only when F2 is not enough |
-| E0 | Free experiments tolerant of latency/failure | Free-Nemotron-Visual |
-| V1 | Visual reading | MM-MiMo-Inspect; if insufficient, MM-Gemini-Inspect. Plan routes also read images |
-| V2 | Visual relation / contradiction reasoning | MM-Gemini-Reason |
+| L1 | Narrow extraction / classification / transformation | `tier=Low`, extraction or classification use case |
+| L2 | Small edit with clear scope and tests | `tier=Mid` with `reasoning=low` |
+| M1 | General multi-step research / implementation | `tier=Mid` with `reasoning=low` or `medium` |
+| M2 | Deep logic / code analysis | `tier=Mid` with `reasoning=high` |
+| F1 | Specialist design / code implementation / cross-check | `tier=Frontier` with `reasoning=medium` |
+| F2 | Hard problems / high-risk review | `tier=Frontier` with `reasoning=high` |
+| F3 | Highest-difficulty exception | the `tier=Frontier` route whose description marks it as the exception for when F2 is not enough. Pick it deliberately |
+| E0 | Free experiments tolerant of latency/failure | `tier=Free` |
+| V1 | Visual reading | a route that accepts the input's modality (image, audio); low or no reasoning. Plan routes also read images |
+| V2 | Visual relation / contradiction reasoning | `tier=Multimodal` with `reasoning=high` |
 
-## Model variant mapping
+When several routes fit a tier, pick by the use and avoid text, then prefer `billing=plan quota` over `billing=metered`. When no registered route fits, say so (`activation_required`) instead of stretching a neighbouring tier.
 
-- Plan routes run on flat-rate subscription plans (`channel` `chatgpt-plan` / `claude-plan` in the specs), not per-token billing. Their cost is plan quota, which resets on the plan's schedule.
-- ChatGPT plan: Luna Extract=low; Terra Quick=low / Balanced=medium / Deep=high; Sol Standard=medium; Astra Deep=high.
-- Claude plan: Haiku Quick=low / Balanced=medium; Sonnet Code=medium / Debug=high; Opus Deep=high.
-- Each plan route may name a fallback route on the other plan, which the runtime uses when a plan hits its limit. A fallback stays inside plan routes and never points at a metered route or at the same plan, because the same plan shares one quota. Fallbacks are runtime configuration only: choose a route by its task fit, not by its fallback.
+## Route properties
+
+- Plan routes (`billing=plan quota`) run on flat-rate subscription plans (`channel` `chatgpt-plan` / `claude-plan` in the specs), not per-token billing. Their cost is plan quota, which resets on the plan's schedule.
+- A plan route may fall back to a route on the other plan when its plan hits a limit. A fallback stays inside plan routes and never points at a metered route or at the same plan, because the same plan shares one quota. Fallbacks are runtime configuration only and never appear in descriptions: choose a route by its task fit, not by its fallback.
 - Models are pinned to exact model IDs, not to floating "latest" aliases, so capability checks always describe the model that actually runs. A newer model in the same family is adopted by updating the spec after a catalog check, never silently.
 - Models that a plan serves only through paid usage credits stay out of plan routes until the plan includes them.
-- Metered routes are kept only for what the plans do not cover: MiMo Inspect=none (audio input); Gemini Inspect=low / Reason=high; free VL=none.
-- All current proposals use service_tier=normal. Do not confuse a low-latency goal with fast-service support.
+- Metered routes are kept only for what the plans do not cover (audio input, specialised visual reasoning, free experiments).
+- All current specs use service_tier=normal. Do not confuse a low-latency goal with fast-service support.
 - Live calls of reasoning-off routes and new model variants need separate validation. The table does not replace live validation.
 
 ## Selection checklist
 
 1. First choose: direct tool / single child / independent parallel / sequential.
-2. Pick the tier from task type, change risk, input size, and latency/cost constraints.
-3. Match the exact names in the currently registered route list against the actual model, reasoning effort, and speed.
-4. If the proposed name is missing or settings differ, stop with activation_required. Continue with the parts the parent can do directly.
+2. Pick the policy tier from task type, change risk, input size, and latency/cost constraints.
+3. Read the descriptions of the currently registered routes and pick one whose tier, reasoning, speed, and billing fit. Do not pick by name.
+4. If no registered route fits, or its actual settings differ from its description, stop with activation_required. Continue with the parts the parent can do directly.
 5. In frameworks that freeze the route list at session start, re-check in a new session after applying new settings.
 
 Do not copy current model prices or measured speeds into this file. Check original prices, endpoints, and validation records when needed to avoid stale data.

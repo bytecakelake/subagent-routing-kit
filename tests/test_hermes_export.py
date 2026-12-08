@@ -52,6 +52,13 @@ class Export(unittest.TestCase):
         self.assertIn("Avoid:", d)
         self.assertIn("unmeasured", d)
 
+    def test_description_states_tier_without_the_route_name(self):
+        # 정책은 경로 이름이 아니라 설명으로 고르므로, 모든 경로 설명이 티어를 밝히고 이름에 기대지 않는다.
+        for s in SPECS:
+            d = E.describe(s)
+            self.assertIn(f"tier={s['tier']};", d, s["name"])
+            self.assertNotIn(s["name"], d, s["name"])
+
     def test_measured_latency_is_reported_as_measured(self):
         s = dict(SPECS[0], latency_measured=True)
         self.assertNotIn("unmeasured", E.describe(s))

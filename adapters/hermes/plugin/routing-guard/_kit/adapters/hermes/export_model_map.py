@@ -39,11 +39,14 @@ OUT = ROOT / "adapters" / "hermes" / "model-map-proposal.json"
 
 
 def describe(s):
-    """경로 설명. 부모가 경로를 고를 때 읽는다. 대체(폴백)는 실행 설정일 뿐이라 여기에 쓰지 않는다."""
+    """경로 설명. 부모가 경로를 고를 때 읽는다. 대체(폴백)는 실행 설정일 뿐이라 여기에 쓰지 않는다.
+
+    경로 이름은 사용자마다 다를 수 있는 라벨이라, 정책 티어를 고르는 데 필요한 속성(tier 포함)은 모두 설명에 싣는다.
+    """
     measured = "measured" if s.get("latency_measured") else "unmeasured"
     billing = "metered" if s["channel"] == "openrouter" else "plan quota"
     return (f"{s['use_when']}. Avoid: {s['avoid_when']}. "
-            f"reasoning={s['reasoning_effort']}; speed={s['service_tier']}({s['latency_intent']}, {measured}); "
+            f"tier={s['tier']}; reasoning={s['reasoning_effort']}; speed={s['service_tier']}({s['latency_intent']}, {measured}); "
             f"billing={billing}.")
 
 
