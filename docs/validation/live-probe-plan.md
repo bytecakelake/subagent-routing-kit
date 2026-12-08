@@ -124,3 +124,16 @@
 1. `docs/validation/live-probes-20261030.json` — 원자료
 2. 이 문서 아래에 경로별 요약 표 추가
 3. 통과 경로만 `core/policy/routing-policy.md` 의 배정 예시에 반영할지 별도 판단
+
+## 구독 고성능 경로 실호출 (2026-12-09 추가, 미실행)
+
+고성능 4경로를 구독 플랜으로 옮겼습니다. 적용 뒤 새 세션에서 경로마다 한 번씩, 이전과 같은 세 단계(응답·도구 왕복·구조화 출력)를 돌립니다. 추가로 **사용량이 어디서 빠지는지**를 각 서비스 화면에서 확인합니다.
+
+| 경로 | 공급자 / 모델 | 강도 | 추가 확인 |
+|---|---|---|---|
+| `F-Sol-Standard` | openai-codex / gpt-6.2-sol | medium | ChatGPT 사용량 화면에서 Codex 한도가 줄었는지 |
+| `F-Astra-Deep` | openai-codex / gpt-6.2-astra | high | 위와 같음. Plus 에서 거부되지 않는지 |
+| `F-Sonnet-Code` | claude-subscription-directsdk-experimental / claude-sonnet-5-5 | medium | claude.ai 사용량에서 플랜 한도가 줄었는지, 추가 크레딧이 차감되지 않았는지(1M 창) |
+| `F-Sonnet-Debug` | 위와 같음 | high | 위와 같음 |
+
+크레딧이 차감되면 그 경로는 바로 되돌리고(백업 config 복원) 결과를 여기에 기록합니다.

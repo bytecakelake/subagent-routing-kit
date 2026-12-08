@@ -19,7 +19,7 @@ core/                      에이전트 중립 (Hermes 용어 금지)
   spec/                    변형 명세, 티어 분류의 스키마와 데이터
   policy/                  라우팅 정책, 작업 계약, 승격·중단 규칙
   eligibility/             하드 규칙 판정기 (표준 라이브러리만 사용. 플러그인으로 복사되므로 외부 패키지 금지)
-  catalog/                 OpenRouter 모델 API에서 후보·가격·지원 옵션을 수집
+  catalog/                 채널별(OpenRouter API, Codex 공개 카탈로그, Claude 문서 사본) 모델 능력 수집, 최신 모델 점검
 adapters/
   hermes/                  model_map 내보내기, SKILL.md, 설치된 플러그인 검증
   (후보) 기타 프레임워크   형식을 공식 문서로 확인한 뒤에만 추가
@@ -83,3 +83,9 @@ docs/                      설계·근거·검증 기록
   마켓플레이스 add·plugin add·훅 발견 확인, 훅 발동·Windows 는 미검증. 사용 규칙·한계는
   `adapters/codex/README.md`. 두 어댑터 모두 추가로 core 수정이 필요 없었다 — 다만 "범용" 완료
   정의(세 환경 모두에서 전체 하드 규칙이 걸리는 사례)는 아직 미충족.
+- 2026-12-09: 고성능(F) 경로를 구독 플랜으로 전환. 명세에 `channel`(`openrouter`/`chatgpt-plan`/`claude-plan`)을
+  추가하고, 능력 수집기를 채널별 원본으로 나눔. Hermes 어댑터는 채널을 공급자(`openrouter`/`openai-codex`/
+  `claude-subscription-directsdk-experimental`)로 바꿔 내보냄. 공급사가 범용 "최신" 별칭을 주지 않으므로
+  (Claude ID 는 모두 고정 스냅샷, Codex 의 latest 슬러그는 숨김 특수 프로그램용) 정확한 ID 로 고정하고
+  `core/catalog/check_latest.py` 로 같은 계열의 새 버전·사라진 모델을 찾게 함. 오픈웨이트 F 6경로는
+  품질 미측정·종량제라 제거(git 이력에 있음).

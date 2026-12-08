@@ -65,7 +65,7 @@ class PluginWiringTest(unittest.TestCase):
         self.assertIn("pre_tool_call", self.ctx.hooks)
 
     def test_valid_route_passes(self):
-        self.assertIsNone(self.hook("delegate_task", {"tasks": [{"goal": "x", "option": "F-Sol-Deep"}]}))
+        self.assertIsNone(self.hook("delegate_task", {"tasks": [{"goal": "x", "option": "F-Astra-Deep"}]}))
 
     def test_other_tool_is_ignored(self):
         self.assertIsNone(self.hook("read_file", {"path": "a"}))
@@ -81,7 +81,7 @@ class PluginWiringTest(unittest.TestCase):
     def test_broken_guard_fails_open(self):
         self.config = None  # load_config_readonly 가 None 을 돌려주는 상황
         sys.modules["hermes_cli.config"].load_config_readonly = lambda: None
-        self.assertIsNone(self.hook("delegate_task", {"tasks": [{"goal": "x", "option": "F-Sol-Deep"}]}))
+        self.assertIsNone(self.hook("delegate_task", {"tasks": [{"goal": "x", "option": "F-Astra-Deep"}]}))
 
     def test_non_strict_setting_is_read(self):
         ctx = FakeCtx({"strict_unknown_model": False})

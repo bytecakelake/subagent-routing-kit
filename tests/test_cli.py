@@ -87,7 +87,8 @@ class InspectEndpointsValidation(TempDirCase):
 
 class BuildCapabilitiesCli(TempDirCase):
     def files(self):
-        specs = self.write("specs.json", json.dumps([{"name": "r1", "model": "x/y"}, {"name": "r2", "model": "x/y"}]))
+        specs = self.write("specs.json", json.dumps([{"name": "r1", "channel": "openrouter", "model": "x/y"},
+                                                     {"name": "r2", "channel": "openrouter", "model": "x/y"}]))
         models = self.write("models.json", json.dumps({"data": [{"id": "x/y", "context_length": 1000, "other": 1}]}))
         return specs, models
 
@@ -99,7 +100,7 @@ class BuildCapabilitiesCli(TempDirCase):
         self.assertEqual(r.exit_code, 0, r.output)
         doc = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(doc["collected_at"], "2026-01-02")
-        self.assertEqual(doc["source"]["file"], "models.json")
+        self.assertEqual(doc["source"]["openrouter"]["file"], "models.json")
         self.assertEqual(list(doc["models"]), ["x/y"])
         self.assertEqual(doc["models"]["x/y"]["context_tokens"], 1000)
         self.assertTrue(out.read_text(encoding="utf-8").endswith("}\n"))
@@ -136,6 +137,34 @@ class BuildCapabilitiesCli(TempDirCase):
         r = run(build_capabilities.app, "--specs", str(specs), "--models-json", str(models), "--out", str(self.tmp / "o.json"))
         self.assertEqual(r.exit_code, 1)
         self.assertIn("x/y", r.output)
+
+
+    def test_offline_build_merges_plan_channels(self):
+        specs = self.write("specs.json", json.dumps([
+            {"name": "a", "channel": "openrouter", "model": "x/y"},
+            {"name": "b", "channel": "chatgpt-plan", "model": "gpt-9-sol"},
+            {"name": "c", "channel": "claude-plan", "model": "claude-z-9"}]))
+        models = self.write("models.json", json.dumps({"data": [{"id": "x/y", "context_length": 1000}]}))
+        codex = self.write("codex.json", json.dumps({"models": [
+            {"slug": "gpt-9-sol", "visibility": "list", "context_window": 272000, "input_modalities": ["text"],
+             "supported_reasoning_levels": [{"effort": "low"}]}]}))
+        claude = self.write("claude.json", json.dumps({"collected_at": "2026-01-01", "models": {
+            "claude-z-9": {"context_tokens": 7}}}))
+        out = self.tmp / "caps.json"
+        r = run(build_capabilities.app, "--specs", str(specs), "--models-json", str(models), "--codex-catalog",
+                str(codex), "--claude-caps", str(claude), "--out", str(out), "--collected-at", "2026-01-02")
+        self.assertEqual(r.exit_code, 0, r.output)
+        doc = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(doc["source"]), ["chatgpt-plan", "claude-plan", "openrouter"])
+        self.assertEqual(doc["models"]["gpt-9-sol"]["supported_efforts"], ["low"])
+        self.assertEqual(doc["models"]["claude-z-9"], {"context_tokens": 7})
+
+    def test_spec_without_channel_is_rejected(self):
+        _, models = self.files()
+        specs = self.write("bare.json", json.dumps([{"name": "r1", "model": "x/y"}]))
+        r = run(build_capabilities.app, "--specs", str(specs), "--models-json", str(models), "--out", str(self.tmp / "o.json"))
+        self.assertEqual(r.exit_code, 1)
+        self.assertIn("r1", r.output)
 
 
 class ExportModelMapCli(TempDirCase):

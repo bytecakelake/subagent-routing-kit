@@ -19,8 +19,22 @@ class Export(unittest.TestCase):
         self.assertEqual([o["name"] for o in options], [s["name"] for s in SPECS])
         for o in options:
             self.assertLessEqual(set(o), E.ALLOWED_KEYS)
-            self.assertEqual(o["provider"], "openrouter")
             self.assertEqual(o["fallback_providers"], [])
+
+    def test_provider_follows_the_spec_channel(self):
+        by_name = {o["name"]: o["provider"] for o in E.build_options(SPECS)}
+        for s in SPECS:
+            self.assertEqual(by_name[s["name"]], E.PROVIDERS[s["channel"]], s["name"])
+        # 구독 채널은 플랜 한도 경로여야 한다. 추가 크레딧만 쓰는 기본 anthropic OAuth 로 새면 안 된다.
+        self.assertEqual(E.PROVIDERS["chatgpt-plan"], "openai-codex")
+        self.assertEqual(E.PROVIDERS["claude-plan"], "claude-subscription-directsdk-experimental")
+        self.assertNotIn("anthropic", E.PROVIDERS.values())
+
+    def test_description_states_billing(self):
+        plan = next(s for s in SPECS if s["channel"] != "openrouter")
+        metered = next(s for s in SPECS if s["channel"] == "openrouter")
+        self.assertIn("billing=plan quota", E.describe(plan))
+        self.assertIn("billing=metered", E.describe(metered))
 
     def test_description_states_effort_speed_and_prohibitions(self):
         s = SPECS[0]
@@ -67,6 +81,12 @@ class Problems(unittest.TestCase):
         o = self.options()
         o[0]["reasoning_effort"] = "low"
         self.assertTrue(any("명세와 다른" in e for e in E.problems(o, E.DEFAULT_ROUTE)))
+
+    def test_option_on_the_wrong_provider_is_rejected(self):
+        o = self.options()
+        plan = next(x for x in o if x["provider"] != "openrouter")
+        plan["provider"] = "openrouter"
+        self.assertTrue(any(plan["name"] in e and "provider" in e for e in E.problems(o, E.DEFAULT_ROUTE)))
 
     def test_core_hard_rules_apply_to_exported_routes(self):
         # 명세와 옵션을 함께 바꿔도 core 규칙이 잡는다: GLM 은 추론 필수라 none 이 불가능

@@ -1,0 +1,33 @@
+{
+  "collected_at": "2026-12-09",
+  "source": {
+    "note": "Hand-maintained. Claude subscription plans have no public unauthenticated model catalog, so these values are copied from Anthropic's documentation. Re-check them whenever a route moves to a new Claude model.",
+    "urls": [
+      "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "https://platform.claude.com/docs/en/build-with-claude/effort",
+      "https://code.claude.com/docs/en/model-config"
+    ],
+    "plan_notes": "On Pro, Fable models and the Opus 1M window draw from paid usage credits from the first request; Max includes Fable up to a share of weekly limits. Keep such models out of plan routes unless the plan includes them."
+  },
+  "models": {
+    "claude-sonnet-5-5": {
+      "context_tokens": 1000000,
+      "free": false,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "long_context_surcharge_tokens": null,
+      "reasoning_mandatory": true,
+      "supported_efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "supports_reasoning": true,
+      "supports_tools": true
+    }
+  }
+}

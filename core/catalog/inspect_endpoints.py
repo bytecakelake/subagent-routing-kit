@@ -30,10 +30,11 @@ BASE = "https://openrouter.ai/api/v1/models/"
 
 
 def ids_from_specs(path):
+    """명세의 OpenRouter 채널 모델을 중복 없이. 구독 채널 모델은 OpenRouter 엔드포인트가 아니라 건너뛴다."""
     specs = jsonio.load_path(path)
     seen = []
     for s in specs:
-        if s["model"] not in seen:
+        if s.get("channel", "openrouter") == "openrouter" and s["model"] not in seen:
             seen.append(s["model"])
     return seen
 

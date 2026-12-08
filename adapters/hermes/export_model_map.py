@@ -21,7 +21,14 @@ sys.path.insert(0, str(ROOT))
 from core import cliutil, jsonio  # noqa: E402
 from core.eligibility import Task, evaluate, load_capabilities, routes_from_specs  # noqa: E402
 
-PROVIDER = "openrouter"
+# 명세의 채널 -> Hermes 공급자. 구독 채널은 계정 OAuth 로 플랜 한도에서 차감된다.
+# claude-plan 은 Claude Pro/Max 기본 한도를 쓰는 DirectSDK 플러그인이다. Hermes 기본 anthropic OAuth 는
+# 추가 결제 크레딧만 차감하므로(Hermes 공급자 문서) 구독 경로로 쓰지 않는다.
+PROVIDERS = {
+    "openrouter": "openrouter",
+    "chatgpt-plan": "openai-codex",
+    "claude-plan": "claude-subscription-directsdk-experimental",
+}
 DEFAULT_ROUTE = "M-Haiku-Balanced"
 # 설치된 model_map 이 한 옵션에서 읽는 키. 그 밖의 키는 조용히 버려지므로 내보내기 전에 막는다.
 ALLOWED_KEYS = frozenset({"name", "description", "provider", "model", "reasoning_effort",
@@ -33,12 +40,14 @@ OUT = ROOT / "adapters" / "hermes" / "model-map-proposal.json"
 
 def describe(s):
     measured = "measured" if s.get("latency_measured") else "unmeasured"
+    billing = "metered" if s["channel"] == "openrouter" else "plan quota"
     return (f"{s['use_when']}. Avoid: {s['avoid_when']}. "
-            f"reasoning={s['reasoning_effort']}; speed={s['service_tier']}({s['latency_intent']}, {measured}).")
+            f"reasoning={s['reasoning_effort']}; speed={s['service_tier']}({s['latency_intent']}, {measured}); "
+            f"billing={billing}.")
 
 
 def build_options(specs):
-    return [dict(name=s["name"], description=describe(s), provider=PROVIDER, model=s["model"],
+    return [dict(name=s["name"], description=describe(s), provider=PROVIDERS[s["channel"]], model=s["model"],
                  reasoning_effort=s["reasoning_effort"], service_tier=s["service_tier"], fallback_providers=[])
             for s in specs]
 
@@ -46,6 +55,7 @@ def build_options(specs):
 def problems(options, default, specs_path=SPECS, caps_path=CAPS):
     """Hermes 고유 제약 + core 하드 규칙. 문제 목록을 돌려준다(비어 있으면 통과)."""
     errs = []
+    channels = {s["name"]: s.get("channel") for s in jsonio.load_path(specs_path)}
     names = [o.get("name") for o in options]
     if len(names) != len(set(names)):
         errs.append("옵션 이름이 중복됨")
@@ -55,8 +65,9 @@ def problems(options, default, specs_path=SPECS, caps_path=CAPS):
         extra = set(o) - ALLOWED_KEYS
         if extra:
             errs.append(f"{o.get('name')}: model_map 이 읽지 않는 키 {sorted(extra)}")
-        if o.get("provider") != PROVIDER:
-            errs.append(f"{o.get('name')}: provider 가 {PROVIDER} 가 아님")
+        want = PROVIDERS.get(channels.get(o.get("name")))
+        if want is None or o.get("provider") != want:
+            errs.append(f"{o.get('name')}: provider 가 채널의 공급자({want})와 다름")
         if o.get("fallback_providers") != []:
             errs.append(f"{o.get('name')}: 폴백 정책이 명시적으로 비어 있어야 함")
     # 같은 이름의 옵션이 명세와 일치해야 하며, 자격 판정은 core 가 한다.

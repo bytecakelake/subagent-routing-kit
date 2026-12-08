@@ -3,17 +3,11 @@
   "subtiers": {
     "F1": [
       "F-Sol-Standard",
-      "F-Sonnet-Code",
-      "F-DeepSeek-Standard",
-      "F-GLM-Standard",
-      "F-Qwen-Standard"
+      "F-Sonnet-Code"
     ],
     "F2": [
-      "F-Sol-Deep",
-      "F-Sonnet-Debug",
-      "F-DeepSeek-Deep",
-      "F-GLM-Deep",
-      "F-Qwen-Deep"
+      "F-Astra-Deep",
+      "F-Sonnet-Debug"
     ],
     "F3": [],
     "M1": [

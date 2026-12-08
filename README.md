@@ -4,14 +4,15 @@
 
 라이선스: Apache-2.0 (`LICENSE`)
 
-## 상태: v0.5 (Hermes 어댑터가 core 판정기를 사용, Claude Code 어댑터 추가)
+## 상태: v0.6 (고성능 경로를 구독 플랜으로 전환, 최신 모델 점검 추가)
 
 | 구분 | 상태 |
 |---|---|
-| 티어 분류(F1~V2)와 23개 변형 명세 | 설계 완료. 저장소 명세·제안 파일은 23경로(고성능 F1/F2 에 오픈웨이트 6경로 추가: GLM 5.3·DeepSeek V4 Pro 0813·Qwen3.8 2.4T). default 프로필의 `model_map` 에는 **아직 17경로만** 적용됨(기본 `M-Haiku-Balanced`). 23경로 적용은 아래 절차 필요. 다른 프로필은 미적용 |
+| 티어 분류(F1~V2)와 17개 변형 명세 | 저장소 명세·제안 파일은 17경로. **고성능(F) 4경로는 구독 플랜**에서 돈다: ChatGPT 플랜(`openai-codex` OAuth)의 `gpt-6.2-sol`·`gpt-6.2-astra`, Claude 플랜(DirectSDK 플러그인)의 `claude-sonnet-5-5`. 나머지 13경로는 OpenRouter 종량제. 오픈웨이트 F 6경로(GLM 5.3·DeepSeek V4 Pro 0813·Qwen3.8 2.4T)는 제거(git 이력에 있음). default 프로필에는 **아직 미적용**(아래 절차 필요) |
+| 최신 모델 점검(`core/catalog/check_latest.py`) | 공급사가 "항상 최신" 별칭을 주지 않아 모델은 정확한 ID로 고정하고, 같은 계열의 새 버전·사라진 모델을 이 스크립트로 찾는다. 명세는 자동으로 고치지 않는다 |
 | 중립 정책(`core/policy`) | 작성 완료. `tools/check_core_neutral.py`로 종속 용어 없음을 검사 |
 | Hermes 어댑터 | 얇은 스킬, `model_map` 내보내기(core 판정기 사용), 설치된 Hermes 검사 완료. 설치본 검사 9개 통과(추론 호출 아님) |
-| 경로의 실호출 검증 | 기존 17경로 전수 통과(오픈웨이트 6경로는 **미검증**, 적용 후 실호출 필요)(응답·도구 왕복·구조화 출력·시각 판독). 형식 편차 2건은 `docs/validation/live-probe-plan.md` 에 기록. 근거 `docs/validation/live-probes-20261030.json`. 품질·비용·지연은 **미측정** |
+| 경로의 실호출 검증 | 이전 17경로 전수 통과. **구독 F 4경로는 미검증**(적용 후 실호출 필요)(응답·도구 왕복·구조화 출력·시각 판독). 형식 편차 2건은 `docs/validation/live-probe-plan.md` 에 기록. 근거 `docs/validation/live-probes-20261030.json`. 품질·비용·지연은 **미측정** |
 | 전용 결정 모델(Jev 등) 하이브리드 라우팅 | 설계만 있음. 정확도와 절감 효과는 **미측정** |
 | 하드 규칙 판정기 (`core/eligibility`) | 구현 완료. **런타임 연결 플러그인** `adapters/hermes/plugin/routing-guard` 가 `delegate_task` 실행 전에 위반 경로를 차단. 테스트 112개 통과(판정기·가드·내보내기 포함) |
 | 두 번째 어댑터 (Claude Code) | `adapters/claude-code/` 구현 완료(`.claude/agents/*.md` 를 스캔해 등록 여부·모델 능력을 판정하는 `PreToolUse` 훅 플러그인 + 정책 스킬). 단위 테스트 46개 통과. 실제 `claude@2.1.325` 로 `claude plugin validate` 통과(플러그인·마켓플레이스 모두). 추론강도는 에이전트 파일의 `effort:`·호출별 `effort`를 실제로 검사하나, 훅이 보지 못하는 내장·managed·`--agents`·플러그인 에이전트와 상속된 모델은 판정하지 않음 |
@@ -26,7 +27,7 @@
 core/                         에이전트 중립 (종속 용어 금지, 자동 검사)
   spec/                       변형 명세, 티어 분류, 비용 데이터, 출력 계약 스키마(output-contract.schema.json)
   policy/                     운영 정책, 라우팅 정책, 작업 계약 양식
-  catalog/                    OpenRouter 엔드포인트 조회, 모델 능력 수집
+  catalog/                    OpenRouter 엔드포인트 조회, 채널별 모델 능력 수집, 최신 모델 점검
   eligibility/                하드 규칙 판정기 (경로 자격, 쓰기 범위 충돌)
   contract/                   자식 보고(JSON)의 검증기 (pydantic, strict). 원본 계약은 spec/output-contract.schema.json
   jsonio.py                   JSON 읽기·쓰기 래퍼 (orjson). 표준 json 과의 차이를 한 곳에서 관리
@@ -69,8 +70,12 @@ python core/catalog/inspect_endpoints.py --ids openai/gpt-6-luna --ids nvidia/ne
 # 단위 테스트 (pytest 불필요, unittest). requirements-dev.txt 의 jsonschema 가 있으면 계약 검증기와 스키마의 판정 일치도 검사
 python -m unittest discover -s tests -t .
 
-# 모델 능력 다시 수집 (공개 API). 수집 후 테스트로 명세와의 일치를 확인
+# 모델 능력 다시 수집. 채널별 원본: OpenRouter 공개 API, Codex 공개 카탈로그(models.json),
+# Claude 는 core/spec/claude-plan-capabilities.json(문서를 손으로 옮긴 파일). 수집 후 테스트로 명세와의 일치를 확인
 python core/catalog/build_capabilities.py --specs core/spec/variant-specs.json --out core/spec/model-capabilities.json
+
+# 고정 모델보다 새 버전이 나왔거나 고정 모델이 사라졌는지 점검 (종료 코드 1 = 갱신 필요)
+python core/catalog/check_latest.py --chatgpt-plan plus
 
 # Hermes: 명세에서 model_map 제안 만들기 / 최신인지 검사 / 설치된 Hermes 가 제안을 의도대로 읽는지 검사
 python adapters/hermes/export_model_map.py
@@ -123,14 +128,21 @@ d.status, d.eligible, d.rejected   # 상태, 통과 경로, 경로별 거부 사
 
 ## model_map 적용
 
-`adapters/hermes/model-map-proposal.json`(23경로)을 설치된 Hermes 의 `delegation.backends.model_map` 에 넣는 순서입니다. `apply_model_map.py` 는 제안 파일을 먼저 검증하고, `config.yaml` 을 백업한 뒤 `hermes config set` 을 두 번(경로 목록, 기본 backend) 실행하고, 마지막에 설정을 다시 읽어 확인합니다. `--apply` 없이는 아무것도 바꾸지 않습니다. `--restart` 는 `--apply` 와, `--restart-all` 은 `--restart` 와 함께 써야 합니다.
+`adapters/hermes/model-map-proposal.json`(17경로)을 설치된 Hermes 의 `delegation.backends.model_map` 에 넣는 순서입니다. `apply_model_map.py` 는 제안 파일을 먼저 검증하고, `config.yaml` 을 백업한 뒤 `hermes config set` 을 두 번(경로 목록, 기본 backend) 실행하고, 마지막에 설정을 다시 읽어 확인합니다. `--apply` 없이는 아무것도 바꾸지 않습니다. `--restart` 는 `--apply` 와, `--restart-all` 은 `--restart` 와 함께 써야 합니다.
 
 1. `python adapters/hermes/export_model_map.py --check` — 제안 파일이 명세와 일치하는지 확인
-2. `python adapters/hermes/apply_model_map.py` — 23경로·기본값·이름 규칙·추론 강도 검사(쓰기 없음)
+2. `python adapters/hermes/apply_model_map.py` — 17경로·기본값·이름 규칙·추론 강도 검사(쓰기 없음)
 3. `python adapters/hermes/apply_model_map.py --apply` — 백업 후 적용, read-back 확인까지
-4. `--apply --restart` 를 붙이면 재시작까지 한 번에 처리합니다(진행 중인 대화·cron·백그라운드 위임이 끊기므로 y/N 확인을 받습니다). 따로 할 때는 `hermes gateway restart -y` 를 실행하고, **새 세션**에서 `delegate_task` 의 `option` 목록에 23개 이름이 보이는지 확인하십시오.
+4. `--apply --restart` 를 붙이면 재시작까지 한 번에 처리합니다(진행 중인 대화·cron·백그라운드 위임이 끊기므로 y/N 확인을 받습니다). 따로 할 때는 `hermes gateway restart -y` 를 실행하고, **새 세션**에서 `delegate_task` 의 `option` 목록에 17개 이름이 보이는지 확인하십시오.
 
-설정은 프로필 단위이므로 다른 프로필에 넣을 때는 `-p <프로필>` 을 붙입니다. 되돌릴 때는 스크립트가 출력한 백업 파일을 `config.yaml` 로 복사하고 다시 재시작합니다. 기존 17경로의 실호출 검증 결과는 `docs/validation/live-probe-plan.md` 에 있습니다.
+설정은 프로필 단위이므로 다른 프로필에 넣을 때는 `-p <프로필>` 을 붙입니다. 되돌릴 때는 스크립트가 출력한 백업 파일을 `config.yaml` 로 복사하고 다시 재시작합니다. 이전 17경로의 실호출 검증 결과는 `docs/validation/live-probe-plan.md` 에 있습니다.
+
+### 구독 경로 준비
+
+고성능 경로는 각 구독 계정에 로그인되어 있어야 동작합니다. 적용 전에 Hermes 터미널에서 확인하십시오.
+
+- ChatGPT 플랜: `hermes auth add openai-codex`(또는 `hermes model` → ChatGPT or Codex Subscription). `gpt-6.2-astra`·`gpt-6.2-sol` 은 Plus 이상에서 쓸 수 있다고 Codex 카탈로그(`available_in_plans`)에 나옵니다.
+- Claude 플랜: `claude-subscription-directsdk-experimental` 플러그인과 공식 `claude` CLI(2.1.284 이상, `claude auth login`)가 필요합니다. Hermes 기본 `anthropic` OAuth 는 Max 의 **추가 결제 크레딧만** 차감하므로 구독 경로로 쓰지 않습니다. Pro 에서는 Fable 과 Opus 1M 이 처음부터 크레딧을 쓰므로 명세에 넣지 않았습니다. 플러그인은 Sonnet 5.5 를 1M 창(`[1m]`)으로 보냅니다. `hermes model` 의 Claude 플랜 목록에서 해당 행에 `usage credits` 표시가 없는지 확인하십시오.
 
 ## 런타임 판정기 (routing-guard)
 
@@ -154,7 +166,9 @@ python adapters/hermes/sync_plugin.py --check   # 플러그인의 판정기·능
 ## 알려진 한계
 
 - `core/spec/variant-specs.json`이 변형의 **원본**입니다(역할·금지 조건·가격은 손으로 관리). 이전에 이 파일을 생성하던 `build_variants.py`와 계획 문서 자동 생성은 제거했습니다(git 이력에 남아 있음). `docs/openrouter-subagent-rebuild-plan.md`는 이제 수동 관리 문서이고 일부 수치는 작성 시점 기준입니다.
-- 변형 명세의 가격(`input_per_million` 등)은 2026-10-30 값이며 자동으로 갱신되지 않습니다. 모델 능력(`model-capabilities.json`)만 수집 스크립트로 갱신됩니다.
+- 변형 명세의 가격(`input_per_million` 등)은 OpenRouter 채널에만 있고 2026-10-30 값이며 자동으로 갱신되지 않습니다. 구독 채널 경로는 토큰 단가 대신 플랜 한도를 쓰며, 한도에 걸리면 종량제 경로로 옮기지 않고 초기화를 기다립니다.
+- 플랜 한도가 실제로 어떻게 차감되는지(경로별 소모량, Claude 1M 창의 크레딧 여부)는 공급사가 공개하지 않거나 계정마다 다릅니다. 실호출 뒤 각 서비스의 사용량 화면으로 확인해야 합니다.
+- `check_latest.py` 의 Claude 비교는 OpenRouter 의 `anthropic/claude-*` 목록을 빌려 씁니다. Claude 플랜에서 그 모델이 실제로 열렸는지는 플러그인 목록으로 따로 확인해야 합니다.
 - `core/spec/`의 가격과 지원 옵션은 수집 시점의 값입니다. 사용 전에 다시 확인하십시오.
 - 설치된 `advanced-delegation` 플러그인의 `model_map`은 provider, model, base_url, api_key, api_mode, reasoning_effort, service_tier, fallback_providers만 전달합니다. 그 밖의 라우터 옵션은 서브에이전트 경로에서 쓸 수 없다고 가정합니다.
 - 판정기가 쓰는 모델 능력(`model-capabilities.json`)은 수집 시점(2026-10-30)의 공개 메타데이터입니다. 모델·가격·지원 옵션은 바뀌므로 사용 전에 다시 수집하십시오.

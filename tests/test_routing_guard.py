@@ -44,7 +44,7 @@ class HappyPathTest(unittest.TestCase):
         self.assertIsNone(guard.guard_call(args, config(), CAPS))
 
     def test_legacy_single_goal_is_checked_too(self):
-        args = {"goal": "do the thing", "option": "F-Sol-Deep"}
+        args = {"goal": "do the thing", "option": "F-Astra-Deep"}
         self.assertIsNone(guard.guard_call(args, config(), CAPS))
 
     def test_image_task_passes_on_vision_route(self):

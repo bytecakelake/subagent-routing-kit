@@ -7,7 +7,7 @@ import json
 import pathlib
 import unittest
 
-from core.catalog.build_capabilities import extract_caps
+from core.catalog.build_capabilities import CHANNELS, build, extract_caps, extract_codex_caps
 from core.eligibility import Route, Task, evaluate, load_capabilities, routes_from_specs
 from core.eligibility import rules as R
 
@@ -20,15 +20,15 @@ ROUTES = routes_from_specs(SPECS)
 NAMES = [r.name for r in ROUTES]
 
 
-OPEN_WEIGHT_FRONTIER = {
-    "F-DeepSeek-Standard": ("deepseek/deepseek-v4-pro-0813", "high"),
-    "F-DeepSeek-Deep": ("deepseek/deepseek-v4-pro-0813", "max"),
-    "F-GLM-Standard": ("z-ai/glm-5.3", "high"),
-    "F-GLM-Deep": ("z-ai/glm-5.3", "max"),
-    "F-Qwen-Standard": ("qwen/qwen3.8-2.4t-a95b", "medium"),
-    "F-Qwen-Deep": ("qwen/qwen3.8-2.4t-a95b", "xhigh"),
+# 고성능(F) 경로는 구독 플랜 채널에서만 돈다. 모델은 정확한 ID 로 고정한다(떠다니는 latest 별칭 금지).
+PLAN_FRONTIER = {
+    "F-Sol-Standard": ("chatgpt-plan", "gpt-6.2-sol", "medium"),
+    "F-Astra-Deep": ("chatgpt-plan", "gpt-6.2-astra", "high"),
+    "F-Sonnet-Code": ("claude-plan", "claude-sonnet-5-5", "medium"),
+    "F-Sonnet-Debug": ("claude-plan", "claude-sonnet-5-5", "high"),
 }
-TEXT_ONLY_ROUTES = {"M-DeepSeekPro-Plain", "M-DeepSeekPro-Reason"} | set(OPEN_WEIGHT_FRONTIER)
+TEXT_ONLY_ROUTES = {"M-DeepSeekPro-Plain", "M-DeepSeekPro-Reason"}
+SPEC_DOCS = {s["name"]: s for s in json.loads(SPECS.read_text(encoding="utf-8"))}
 
 
 def decide(task, routes=ROUTES, registered=NAMES):
@@ -42,9 +42,9 @@ class SpecIntegrity(unittest.TestCase):
     def test_route_names_are_unique(self):
         self.assertEqual(len(NAMES), len(set(NAMES)))
 
-    def test_all_23_variants_pass_the_task_independent_rules(self):
+    def test_all_17_variants_pass_the_task_independent_rules(self):
         d = decide(Task("baseline"))
-        self.assertEqual(len(ROUTES), 23)
+        self.assertEqual(len(ROUTES), 17)
         self.assertEqual(d.rejected, {}, d.rejected)
         self.assertEqual(d.status, R.ELIGIBLE)
 
@@ -55,29 +55,39 @@ class SpecIntegrity(unittest.TestCase):
         self.assertTrue(doc["source"])
 
 
-class OpenWeightFrontierRoutes(unittest.TestCase):
-    """고성능(F1/F2) 목록에 추가한 오픈웨이트 경로가 명세·분류표·판정기에서 일관된지 확인한다."""
+class PlanFrontierRoutes(unittest.TestCase):
+    """고성능 경로가 구독 채널·정확한 모델 ID·분류표와 일관된지 확인한다."""
 
-    def test_routes_use_the_intended_model_and_effort(self):
-        by_name = {r.name: r for r in ROUTES}
-        for name, (model, effort) in OPEN_WEIGHT_FRONTIER.items():
-            self.assertEqual((by_name[name].model, by_name[name].reasoning_effort), (model, effort), name)
+    def test_frontier_routes_are_exactly_the_plan_routes(self):
+        frontier = {n for n, s in SPEC_DOCS.items() if s["tier"] == "Frontier"}
+        self.assertEqual(frontier, set(PLAN_FRONTIER))
+        for name, (channel, model, effort) in PLAN_FRONTIER.items():
+            s = SPEC_DOCS[name]
+            self.assertEqual((s["channel"], s["model"], s["reasoning_effort"]), (channel, model, effort), name)
+
+    def test_plan_routes_carry_no_per_token_price(self):
+        for name, s in SPEC_DOCS.items():
+            if s["channel"] != "openrouter":
+                self.assertNotIn("input_per_million", s, name)
+                self.assertNotIn("output_per_million", s, name)
+
+    def test_models_are_pinned_not_floating_aliases(self):
+        for name, (_, model, _) in PLAN_FRONTIER.items():
+            self.assertNotIn("latest", model, name)
+            self.assertRegex(model, r"\d", name)  # 버전 번호가 있는 고정 ID
+
+    def test_every_spec_declares_a_known_channel(self):
+        for name, s in SPEC_DOCS.items():
+            self.assertIn(s.get("channel"), CHANNELS, name)
 
     def test_routes_are_listed_in_the_frontier_subtiers(self):
         tax = json.loads((ROOT / "core" / "spec" / "tier-taxonomy.json").read_text(encoding="utf-8"))["subtiers"]
-        self.assertTrue({n for n in OPEN_WEIGHT_FRONTIER if n.endswith("Standard")} <= set(tax["F1"]))
-        self.assertTrue({n for n in OPEN_WEIGHT_FRONTIER if n.endswith("Deep")} <= set(tax["F2"]))
+        self.assertEqual(set(tax["F1"]) | set(tax["F2"]), set(PLAN_FRONTIER))
+        self.assertEqual(set(tax["F1"]) & set(tax["F2"]), set())
 
-    def test_routes_are_cheaper_per_output_token_than_the_closed_frontier_routes(self):
-        specs = {s["name"]: s for s in json.loads(SPECS.read_text(encoding="utf-8"))}
-        closed = specs["F-Sol-Standard"]["output_per_million"]
-        for name in OPEN_WEIGHT_FRONTIER:
-            self.assertLess(specs[name]["output_per_million"], closed, name)
-
-    def test_reasoning_mandatory_models_are_never_run_with_reasoning_off(self):
-        for name, (model, effort) in OPEN_WEIGHT_FRONTIER.items():
-            if CAPS[model].reasoning_mandatory:
-                self.assertNotEqual(effort, "none", name)
+    def test_every_taxonomy_route_exists_in_the_specs(self):
+        tax = json.loads((ROOT / "core" / "spec" / "tier-taxonomy.json").read_text(encoding="utf-8"))["subtiers"]
+        self.assertLessEqual({n for names in tax.values() for n in names}, set(SPEC_DOCS))
 
 
 class RegressionAgainstEarlierValidation(unittest.TestCase):
@@ -120,7 +130,7 @@ class TaskScenarios(unittest.TestCase):
 
     def test_unknown_input_length_warns_for_surcharge_models_only(self):
         d = decide(Task("unknown", input_tokens=None))
-        self.assertEqual(set(d.warnings), {"M-Haiku-Quick", "M-Haiku-Balanced", "F-Sol-Standard", "F-Sol-Deep",
+        self.assertEqual(set(d.warnings), {"M-Haiku-Quick", "M-Haiku-Balanced",
                                            "M-Terra-Quick", "M-Terra-Balanced", "M-Terra-Deep"})
 
     def test_image_task_excludes_text_only_models(self):
@@ -166,6 +176,27 @@ class Collector(unittest.TestCase):
                              "pricing": {"prompt": "0", "completion": "0"}})
         self.assertIsNone(caps["supported_efforts"])
         self.assertTrue(caps["free"])
+
+    def test_extract_codex_caps_from_catalog_shape(self):
+        entry = {"slug": "gpt-9-sol", "context_window": 272000, "input_modalities": ["text", "image"],
+                 "supported_reasoning_levels": [{"effort": "low"}, {"effort": "high"}]}
+        self.assertEqual(extract_codex_caps(entry), {
+            "context_tokens": 272000, "input_modalities": ["image", "text"], "supports_tools": True,
+            "supports_reasoning": True, "reasoning_mandatory": True, "supported_efforts": ["low", "high"],
+            "long_context_surcharge_tokens": None, "free": False})
+
+    def test_codex_entry_without_efforts_is_refused(self):
+        with self.assertRaises(SystemExit):
+            extract_codex_caps({"slug": "x", "context_window": 1, "supported_reasoning_levels": []})
+
+    def test_build_reads_each_model_from_its_own_channel(self):
+        sources = {"openrouter": ({"a/b-1": {"supported_parameters": [], "pricing": {}}}, {}),
+                   "claude-plan": ({"claude-x-1": {"context_tokens": 5}}, {})}
+        caps = build(sources, [("openrouter", "a/b-1"), ("claude-plan", "claude-x-1")])
+        self.assertEqual(caps["claude-x-1"], {"context_tokens": 5})
+        self.assertFalse(caps["a/b-1"]["supports_tools"])
+        with self.assertRaises(SystemExit):
+            build(sources, [("openrouter", "claude-x-1")])  # 다른 채널의 모델은 찾지 않는다
 
     def test_model_without_reasoning_field(self):
         caps = extract_caps({"supported_parameters": [], "pricing": {"prompt": "1", "completion": "1"}})
