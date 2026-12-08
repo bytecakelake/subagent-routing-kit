@@ -63,7 +63,8 @@ verify in a **new session**.
   self-report.
 - Ask the user to check each vendor's usage page and confirm the calls drew plan quota, not paid credits.
 - If a route fails or draws credits, rerun `configure --exclude <route>` and apply again, or restore the
-  backup that `apply` printed.
+  backup that `apply` printed (`<HERMES_HOME>/backups/config/config.yaml.model-map.<timestamp>`; the newest
+  five are kept, like Hermes' own config backups).
 
 ## Rules
 

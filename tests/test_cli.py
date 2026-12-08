@@ -331,7 +331,8 @@ class ApplyModelMapApplyPath(TempDirCase):
         return run(apply_model_map.app, "--apply", "--config", str(self.cfg), *flags, input="")
 
     def backups(self):
-        return [p for p in self.tmp.iterdir() if "before-model-map" in p.name]
+        root = self.tmp / "backups" / "config"
+        return sorted(root.glob("config.yaml.model-map.*"), reverse=True) if root.is_dir() else []
 
     def test_success_backs_up_sets_twice_and_verifies(self):
         r = self.apply(readback=True)
@@ -340,6 +341,37 @@ class ApplyModelMapApplyPath(TempDirCase):
         self.assertEqual(self.backups()[0].read_text(encoding="utf-8"), "existing: true\n")
         self.assertEqual([c[1] for c in self.calls].count(("config", "set")), 2)
         self.assertIn("read-back 확인", r.output)
+
+    def test_backup_follows_the_hermes_layout_and_leaves_nothing_beside_config(self):
+        self.assertEqual(self.apply().exit_code, 0)
+        self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ["backups", "config.yaml"])
+
+    def test_unchanged_config_reuses_the_newest_backup(self):
+        with mock.patch.object(apply_model_map.time, "strftime", return_value="20260101-000001"):
+            self.apply()
+        with mock.patch.object(apply_model_map.time, "strftime", return_value="20260101-000002"):
+            r = self.apply()
+        self.assertEqual(len(self.backups()), 1)
+        self.assertIn(str(self.backups()[0]), r.output)
+
+    def test_only_the_newest_backups_survive(self):
+        root = self.tmp / "backups" / "config"
+        root.mkdir(parents=True)
+        for i in range(apply_model_map.BACKUP_KEEP + 2):
+            (root / f"config.yaml.model-map.20260101-00000{i}").write_text(f"old {i}\n", encoding="utf-8")
+        (root / "config.yaml.good.20260101-000000").write_text("hermes\n", encoding="utf-8")
+        self.apply()
+        self.assertEqual(len(self.backups()), apply_model_map.BACKUP_KEEP)
+        self.assertEqual(self.backups()[0].read_text(encoding="utf-8"), "existing: true\n")
+        self.assertTrue((root / "config.yaml.good.20260101-000000").exists())  # Hermes 의 백업은 건드리지 않는다
+
+    def test_legacy_sibling_backups_move_into_the_backup_dir(self):
+        self.write("config.yaml.before-model-map-20261102-190801", "legacy\n")
+        self.write("config.yaml.bak-my-note", "mine\n")
+        self.apply()
+        self.assertFalse((self.tmp / "config.yaml.before-model-map-20261102-190801").exists())
+        self.assertIn("config.yaml.model-map.20261102-190801", [p.name for p in self.backups()])
+        self.assertTrue((self.tmp / "config.yaml.bak-my-note").exists())  # 사용자가 직접 만든 사본은 그대로
 
     def test_set_failure_stops_after_the_first_call_and_points_to_the_backup(self):
         r = self.apply(fail_set=True)

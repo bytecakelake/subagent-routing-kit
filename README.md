@@ -155,7 +155,7 @@ d.status, d.eligible, d.rejected   # 상태, 통과 경로, 경로별 거부 사
 3. `python adapters/hermes/apply_model_map.py --apply` — 백업 후 적용, read-back 확인까지
 4. `--apply --restart` 를 붙이면 재시작까지 한 번에 처리합니다(진행 중인 대화·cron·백그라운드 위임이 끊기므로 y/N 확인을 받습니다). 따로 할 때는 `hermes gateway restart -y` 를 실행하고, **새 세션**에서 `delegate_task` 의 `option` 목록에 제안의 경로 이름이 모두 보이는지 확인하십시오.
 
-설정은 프로필 단위이므로 다른 프로필에 넣을 때는 `-p <프로필>` 을 붙입니다. 되돌릴 때는 스크립트가 출력한 백업 파일을 `config.yaml` 로 복사하고 다시 재시작합니다. 이전 경로들의 실호출 검증 결과는 `docs/validation/live-probe-plan.md` 에 있습니다.
+설정은 프로필 단위이므로 다른 프로필에 넣을 때는 `-p <프로필>` 을 붙입니다. 백업은 Hermes 자체 백업과 같은 곳(`<HERMES_HOME>/backups/config/config.yaml.model-map.<시각>`)에 두며, 직전 백업과 내용이 같으면 새로 만들지 않고 최신 5개만 남깁니다. 예전 버전이 `config.yaml` 옆에 남긴 `config.yaml.before-model-map-*` 는 다음 `--apply` 때 그 폴더로 옮겨집니다. 되돌릴 때는 스크립트가 출력한 백업 파일을 `config.yaml` 로 복사하고 다시 재시작합니다. 이전 경로들의 실호출 검증 결과는 `docs/validation/live-probe-plan.md` 에 있습니다.
 
 ### 구독 경로 준비
 

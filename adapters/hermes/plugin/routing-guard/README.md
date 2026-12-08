@@ -52,7 +52,7 @@ hermes gateway restart -y
 
 1. 정상 호출은 그대로 통과하는지: 등록된 경로 중 아무거나 `delegate_task` 로 실행.
 2. 차단이 실제로 걸리는지: `delegation.backends.model_map.options` 에서 한 경로의 `reasoning_effort` 를 `none` 으로 잠시 바꾼 뒤(예: `L-Luna-Extract`) 그 경로로 위임 → 차단 메시지와 대안 목록이 와야 합니다. 확인 후 원래 값으로 되돌리십시오.
-3. 되돌리기: `config.yaml` 백업을 복사하고 재시작.
+3. 되돌리기: `apply` 가 출력한 백업(`<HERMES_HOME>/backups/config/config.yaml.model-map.<시각>`)을 `config.yaml` 로 복사하고 재시작.
 
 ## 한계
 
