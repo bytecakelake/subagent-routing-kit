@@ -19,11 +19,11 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from core import cliutil, jsonio  # noqa: E402
-from core.eligibility import Task, evaluate, load_capabilities, routes_from_specs  # noqa: E402
+from core.eligibility import Route, Task, evaluate, load_capabilities  # noqa: E402
+from core.selection import fallback_problems  # noqa: E402
 
 # 명세의 채널 -> Hermes 공급자. 구독 채널은 계정 OAuth 로 플랜 한도에서 차감된다.
-# claude-plan 은 Claude Pro/Max 기본 한도를 쓰는 DirectSDK 플러그인이다. Hermes 기본 anthropic OAuth 는
-# 추가 결제 크레딧만 차감하므로(Hermes 공급자 문서) 구독 경로로 쓰지 않는다.
+# claude-plan 은 공식 claude CLI 를 거쳐 Claude 플랜 한도를 쓰는 DirectSDK 플러그인이다.
 PROVIDERS = {
     "openrouter": "openrouter",
     "chatgpt-plan": "openai-codex",
@@ -39,6 +39,7 @@ OUT = ROOT / "adapters" / "hermes" / "model-map-proposal.json"
 
 
 def describe(s):
+    """경로 설명. 부모가 경로를 고를 때 읽는다. 대체(폴백)는 실행 설정일 뿐이라 여기에 쓰지 않는다."""
     measured = "measured" if s.get("latency_measured") else "unmeasured"
     billing = "metered" if s["channel"] == "openrouter" else "plan quota"
     return (f"{s['use_when']}. Avoid: {s['avoid_when']}. "
@@ -46,16 +47,46 @@ def describe(s):
             f"billing={billing}.")
 
 
+def fallback_entries(spec, by_name):
+    """명세의 fallback_routes(경로 이름)를 Hermes fallback_providers 항목으로. 추론 강도는 원래 경로의 것을 쓴다."""
+    return [{"provider": PROVIDERS[by_name[t]["channel"]], "model": by_name[t]["model"]}
+            for t in spec.get("fallback_routes") or ()]
+
+
 def build_options(specs):
+    by_name = {s["name"]: s for s in specs}
     return [dict(name=s["name"], description=describe(s), provider=PROVIDERS[s["channel"]], model=s["model"],
-                 reasoning_effort=s["reasoning_effort"], service_tier=s["service_tier"], fallback_providers=[])
+                 reasoning_effort=s["reasoning_effort"], service_tier=s["service_tier"],
+                 fallback_providers=fallback_entries(s, by_name))
             for s in specs]
 
 
-def problems(options, default, specs_path=SPECS, caps_path=CAPS):
-    """Hermes 고유 제약 + core 하드 규칙. 문제 목록을 돌려준다(비어 있으면 통과)."""
+def specs_for_options(options, all_specs):
+    """제안 파일의 옵션에 해당하는 명세. 사용자 맞춤 제안은 일부 경로만 담고 대체도 남은 경로로 줄어 있으므로,
+    명세의 fallback_routes 를 옵션에 실제로 있는 대체로 좁힌다. 명세에 없는 옵션은 problems 가 잡는다."""
+    by_name = {s["name"]: s for s in all_specs}
+    names = {o.get("name") for o in options}
+    out = []
+    for o in options:
+        s = by_name.get(o.get("name"))
+        if s is None:
+            continue
+        s = dict(s)
+        have = o.get("fallback_providers") or []
+        kept = [t for t in s.get("fallback_routes") or () if t in names
+                and {"provider": PROVIDERS[by_name[t]["channel"]], "model": by_name[t]["model"]} in have]
+        if kept:
+            s["fallback_routes"] = kept
+        else:
+            s.pop("fallback_routes", None)
+        out.append(s)
+    return out
+
+
+def problems(options, default, specs, caps_path=CAPS):
+    """Hermes 고유 제약 + core 하드 규칙. specs 는 내보낼 명세 목록. 문제 목록을 돌려준다(비면 통과)."""
     errs = []
-    channels = {s["name"]: s.get("channel") for s in jsonio.load_path(specs_path)}
+    by_name = {s["name"]: s for s in specs}
     names = [o.get("name") for o in options]
     if len(names) != len(set(names)):
         errs.append("옵션 이름이 중복됨")
@@ -65,28 +96,32 @@ def problems(options, default, specs_path=SPECS, caps_path=CAPS):
         extra = set(o) - ALLOWED_KEYS
         if extra:
             errs.append(f"{o.get('name')}: model_map 이 읽지 않는 키 {sorted(extra)}")
-        want = PROVIDERS.get(channels.get(o.get("name")))
+        s = by_name.get(o.get("name"))
+        if s is None:
+            errs.append(f"{o.get('name')}: 명세에 없는 옵션")
+            continue
+        want = PROVIDERS.get(s.get("channel"))
         if want is None or o.get("provider") != want:
             errs.append(f"{o.get('name')}: provider 가 채널의 공급자({want})와 다름")
-        if o.get("fallback_providers") != []:
-            errs.append(f"{o.get('name')}: 폴백 정책이 명시적으로 비어 있어야 함")
-    # 같은 이름의 옵션이 명세와 일치해야 하며, 자격 판정은 core 가 한다.
-    specs = {r.name: r for r in routes_from_specs(specs_path)}
-    for o in options:
-        s = specs.get(o.get("name"))
-        if s is None or (s.model, s.reasoning_effort, s.service_tier) != (
+        if (s["model"], s["reasoning_effort"], s["service_tier"]) != (
                 o.get("model"), o.get("reasoning_effort"), o.get("service_tier")):
             errs.append(f"{o.get('name')}: 명세와 다른 옵션")
-    d = evaluate(Task("export", needs_tools=True), list(specs.values()), load_capabilities(caps_path),
-                 registered=names)
+        if o.get("fallback_providers") != fallback_entries(s, by_name):
+            errs.append(f"{o.get('name')}: 대체 설정이 명세와 다름")
+    caps_doc = jsonio.load_path(caps_path)["models"]
+    errs += fallback_problems(specs, caps_doc)
+    # 자격 판정은 core 가 한다. 대체 대상도 같은 규칙(무료→유료 등)으로 본다.
+    routes = [Route(s["name"], s["model"], s.get("reasoning_effort"), s.get("service_tier"),
+                    tuple(s.get("fallback_routes") or ())) for s in specs]
+    d = evaluate(Task("export", needs_tools=True), routes, load_capabilities(caps_path), registered=names)
     for name, reasons in d.rejected.items():
         errs.append(f"{name}: 하드 규칙 위반 {list(reasons)}")
     return errs
 
 
-def render(specs, default=DEFAULT_ROUTE):
+def render(specs, default=DEFAULT_ROUTE, caps_path=CAPS):
     options = build_options(specs)
-    errs = problems(options, default)
+    errs = problems(options, default, specs, caps_path)
     if errs:
         raise SystemExit("내보내기 중단:\n  " + "\n  ".join(errs))
     return jsonio.dumps({"options": options, "default": default}, indent=True) + "\n"

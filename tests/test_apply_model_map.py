@@ -12,9 +12,12 @@ class ProposalTest(unittest.TestCase):
         self.options = self.data["options"]
         self.default = self.data["default"]
 
+    def specs(self):
+        return am.specs_for_options(self.options, am.jsonio.load_path(am.SPECS))
+
     def test_proposal_passes_all_checks(self):
         self.assertEqual([], am.plugin_problems(self.options, self.default))
-        self.assertEqual([], am.problems(self.options, self.default))
+        self.assertEqual([], am.problems(self.options, self.default, self.specs()))
         am.check(self.options, self.default)  # 예외가 없어야 한다
 
     def test_name_rule_rejects_spaces_and_empty(self):

@@ -9,23 +9,22 @@
       "F-Astra-Deep",
       "F-Sonnet-Debug"
     ],
-    "F3": [],
+    "F3": [
+      "F-Opus-Deep"
+    ],
     "M1": [
       "M-Haiku-Balanced",
       "M-Terra-Quick",
       "M-Terra-Balanced"
     ],
     "M2": [
-      "M-Terra-Deep",
-      "M-DeepSeekPro-Reason"
+      "M-Terra-Deep"
     ],
     "L1": [
-      "L-GLM-Extract",
-      "M-Qwen-Lite"
+      "L-Luna-Extract"
     ],
     "L2": [
-      "M-Haiku-Quick",
-      "M-DeepSeekPro-Plain"
+      "M-Haiku-Quick"
     ],
     "E0": [
       "Free-Nemotron-Visual"
@@ -39,7 +38,7 @@
     ]
   },
   "notes": {
-    "F3": "reserved; no active route",
+    "F3": "highest-difficulty exception; pick deliberately",
     "E0": "free experiment policy; not a capability rank",
     "V1/V2": "visual task axis; not a universal cost rank"
   }

@@ -9,6 +9,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -61,6 +62,16 @@ class Registration(unittest.TestCase):
         self.assertIn("pre_tool_call", ctx.hooks)
         self.assertEqual(list(ctx.cli), ["routing-kit"])
 
+    def test_bundles_the_model_map_setup_skill(self):
+        ctx = Ctx()
+        ctx.skills = {}
+        ctx.register_skill = lambda name, path, description="": ctx.skills.__setitem__(name, (path, description))
+        PLUGIN_MODULE.register(ctx)
+        path, description = ctx.skills["model-map-setup"]
+        self.assertTrue(pathlib.Path(path).is_file())
+        self.assertTrue(description.startswith("Use when"))
+        self.assertLessEqual(len(description), 90)
+
     def test_guard_still_loads_on_a_hermes_without_cli_commands(self):
         ctx = Ctx(with_cli=False)
         PLUGIN_MODULE.register(ctx)
@@ -99,8 +110,19 @@ class Dispatch(unittest.TestCase):
         self.assertNotIn("/h", CLI.build_argv("validate", ["--hermes-home=/other"], "/h"))
 
     def test_child_sees_the_same_profile_and_utf8(self):
-        env = CLI.child_env("/h")
-        self.assertEqual((env["HERMES_HOME"], env["PYTHONUTF8"]), ("/h", "1"))
+        env = CLI.child_env("/h", pathlib.Path("/d"))
+        self.assertEqual((env["HERMES_HOME"], env["PYTHONUTF8"], env["ROUTING_KIT_DATA"]), ("/h", "1", str(pathlib.Path("/d"))))
+
+    def test_apply_and_validate_use_the_users_proposal_when_it_exists(self):
+        with tempfile.TemporaryDirectory() as d:
+            data = pathlib.Path(d)
+            self.assertNotIn("--proposal", CLI.build_argv("apply", [], "/h", data))
+            (data / CLI.USER_PROPOSAL).write_text("{}", encoding="utf-8")
+            for command in ("apply", "validate"):
+                argv = CLI.build_argv(command, [], "/h", data)
+                self.assertEqual(argv[argv.index("--proposal") + 1], str(data / CLI.USER_PROPOSAL), command)
+            self.assertNotIn(str(data / CLI.USER_PROPOSAL), CLI.build_argv("apply", ["--proposal", "x"], "/h", data))
+            self.assertNotIn("--proposal", CLI.build_argv("check-latest", [], "/h", data))
 
     def test_missing_dependencies_stop_before_running(self):
         a = hermes_parser().parse_args(["routing-kit", "apply"])
@@ -124,7 +146,7 @@ class Manifest(unittest.TestCase):
         manifest = (PLUGIN / "plugin.yaml").read_text(encoding="utf-8")
         declared = re.findall(r'^\s+- "([^"]+)"\s*$', manifest.split("python_dependencies:", 1)[1], re.M)
         self.assertEqual(declared, reqs)
-        self.assertEqual(sorted(CLI.REQUIRED), sorted(re.split(r"[<>=!]", r, 1)[0] for r in reqs))
+        self.assertEqual(sorted(CLI.REQUIRED), sorted(re.split(r"[<>=!]", r, maxsplit=1)[0] for r in reqs))
 
 
 if __name__ == "__main__":

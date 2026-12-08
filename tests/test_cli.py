@@ -200,8 +200,9 @@ class SyncCli(TempDirCase):
 
     def sandbox(self, mod):
         src, dst = self.write("src.txt", "new"), self.tmp / "out" / "dst.txt"
-        extra = {"KIT": self.tmp / "kit"} if mod is sync_plugin else {}
-        return mock.patch.multiple(mod, ROOT=self.tmp, MAPPING={src: dst}, **extra), src, dst
+        if mod is sync_plugin:
+            return mock.patch.multiple(mod, ROOT=self.tmp, MAPPING=((src, dst),), KIT=self.tmp / "kit"), src, dst
+        return mock.patch.multiple(mod, ROOT=self.tmp, MAPPING={src: dst}), src, dst
 
     def test_check_detects_drift_without_writing_then_sync_fixes_it(self):
         for mod in (sync_plugin, sync_skill):
@@ -218,11 +219,18 @@ class SyncCli(TempDirCase):
             dst.parent.rmdir()
 
 
+    def test_one_source_feeds_both_the_guard_and_the_kit(self):
+        # 회귀: 사전으로 만들면 같은 원본 키가 겹쳐 가드 사본이 동기화에서 빠졌다.
+        dsts = [dst for _, dst in sync_plugin.MAPPING]
+        for name in ("capabilities.json", "eligibility_rules.py"):
+            self.assertIn(sync_plugin.PLUGIN / name, dsts)
+        self.assertIn(sync_plugin.KIT / "core" / "spec" / "model-capabilities.json", dsts)
+
     def test_stray_kit_file_is_reported_then_removed(self):
         (self.tmp / "kit").mkdir()
         src, dst = self.write("src.txt", "new"), self.write("kit/dst.txt", "new")
         stray = self.write("kit/old.py", "x")
-        with mock.patch.multiple(sync_plugin, ROOT=self.tmp, KIT=self.tmp / "kit", MAPPING={src: dst}):
+        with mock.patch.multiple(sync_plugin, ROOT=self.tmp, KIT=self.tmp / "kit", MAPPING=((src, dst),)):
             r = run(sync_plugin.app, "--check")
             self.assertEqual(r.exit_code, 1)
             self.assertIn("kit/old.py (stray)", r.output)
@@ -247,7 +255,7 @@ class ValidateInstalledCli(TempDirCase):
         with mock.patch.object(validate_installed, "run", return_value={"checks": [], "passed": 0, "count": 0}) as m:
             r = run(validate_installed.app, env={"HERMES_HOME": str(self.tmp)})
         self.assertEqual(r.exit_code, 0, r.output)
-        m.assert_called_once_with(self.tmp)
+        m.assert_called_once_with(self.tmp, validate_installed.PROPOSAL)
 
     def test_failed_probe_exits_nonzero_and_writes_result(self):
         result = {"checks": [{"name": "a", "passed": False}], "passed": 0, "count": 1}

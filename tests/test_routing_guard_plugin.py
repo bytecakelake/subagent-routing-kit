@@ -72,9 +72,9 @@ class PluginWiringTest(unittest.TestCase):
 
     def test_violating_route_returns_block_directive(self):
         for option in self.config["delegation"]["backends"]["model_map"]["options"]:
-            if option["name"] == "L-GLM-Extract":
+            if option["name"] == "L-Luna-Extract":
                 option["reasoning_effort"] = "none"
-        result = self.hook("delegate_task", {"tasks": [{"goal": "x", "option": "L-GLM-Extract"}]})
+        result = self.hook("delegate_task", {"tasks": [{"goal": "x", "option": "L-Luna-Extract"}]})
         self.assertEqual("block", result["action"])
         self.assertIn("effort_cannot_disable", result["message"])
 

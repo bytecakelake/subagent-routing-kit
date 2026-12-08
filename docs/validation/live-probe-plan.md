@@ -150,3 +150,14 @@
 | `F-Sonnet-Debug` | claude-subscription-directsdk-experimental / claude-sonnet-5-5 | 도구 왕복 통과, API 2회, 9.4초 |
 
 구조화 출력 단계와 사용량이 플랜 한도에서 빠졌는지(크레딧 차감 여부)는 아직 확인하지 않았습니다.
+
+## 2026-12-09 개편 후 남은 실호출 (미실행)
+
+| 경로 | 공급자 / 모델 | 확인할 것 |
+|---|---|---|
+| `F-Opus-Deep` | claude-subscription-directsdk-experimental / claude-opus-5-5 | 크레딧 없이 도는지(Pro). 거절되면 `configure --exclude F-Opus-Deep` |
+| `M-Haiku-Quick`·`M-Haiku-Balanced` | 같은 플러그인 / claude-haiku-5-5 | 1M 창으로 보내도 플랜 한도에서 도는지 |
+| `M-Terra-*` | openai-codex / gpt-6.1-terra | 도구 왕복 |
+| `L-Luna-Extract` | openai-codex / gpt-6-luna | 도구 왕복 |
+| 대체 전환 | 위 경로의 `fallback_providers` | 한도 초과 시 다른 구독으로 넘어가는지(인위로 만들기 어려우므로 실제 발생 시 `agent.log` 로 확인) |
+

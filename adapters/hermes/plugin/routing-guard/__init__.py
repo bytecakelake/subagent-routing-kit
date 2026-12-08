@@ -71,3 +71,8 @@ def register(ctx) -> None:
         from .cli import register as register_cli
 
         register_cli(ctx)
+    # 모델맵 맞춤 설정 스킬. 읽기 전용이며 `routing-guard:model-map-setup` 으로 불러온다.
+    skill = _DIR / "skills" / "model-map-setup" / "SKILL.md"
+    if hasattr(ctx, "register_skill") and skill.is_file():
+        ctx.register_skill("model-map-setup", skill,
+                           description="Use when setting up a user's subagent model map. Interview, configure, apply.")

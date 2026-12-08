@@ -10,7 +10,10 @@
     "latency_intent": "balanced",
     "latency_measured": false,
     "use_when": "Hard design, evidence cross-checking. Mid tier is not enough but max reasoning is unnecessary",
-    "avoid_when": "Short summaries, simple extraction"
+    "avoid_when": "Short summaries, simple extraction",
+    "fallback_routes": [
+      "F-Sonnet-Code"
+    ]
   },
   {
     "name": "F-Astra-Deep",
@@ -23,7 +26,10 @@
     "latency_intent": "accuracy-first",
     "latency_measured": false,
     "use_when": "Conflicting constraints, hard root-cause analysis, final review where failure is costly",
-    "avoid_when": "Repeated retries of the same task, time-sensitive simple work"
+    "avoid_when": "Repeated retries of the same task, time-sensitive simple work",
+    "fallback_routes": [
+      "F-Opus-Deep"
+    ]
   },
   {
     "name": "F-Sonnet-Code",
@@ -36,7 +42,10 @@
     "latency_intent": "balanced",
     "latency_measured": false,
     "use_when": "Multi-file implementation, refactoring, code review. Use after a smaller model fails",
-    "avoid_when": "One-line edits, bulk document cleanup"
+    "avoid_when": "One-line edits, bulk document cleanup",
+    "fallback_routes": [
+      "F-Sol-Standard"
+    ]
   },
   {
     "name": "F-Sonnet-Debug",
@@ -49,13 +58,32 @@
     "latency_intent": "accuracy-first",
     "latency_measured": false,
     "use_when": "Hard-to-reproduce bugs, complex code paths, design flaw analysis",
-    "avoid_when": "Narrow mechanical code changes"
+    "avoid_when": "Narrow mechanical code changes",
+    "fallback_routes": [
+      "F-Sol-Standard"
+    ]
+  },
+  {
+    "name": "F-Opus-Deep",
+    "tier": "Frontier",
+    "channel": "claude-plan",
+    "model": "claude-opus-5-5",
+    "reasoning_effort": "high",
+    "reasoning_wire": "output_config.effort=high",
+    "service_tier": "normal",
+    "latency_intent": "accuracy-first",
+    "latency_measured": false,
+    "use_when": "Highest-difficulty exception: long-horizon agentic work, hard design with conflicting constraints, final review where failure is costly. Use when F2 routes are not enough",
+    "avoid_when": "Routine implementation, anything an F1/F2 route handles",
+    "fallback_routes": [
+      "F-Astra-Deep"
+    ]
   },
   {
     "name": "M-Terra-Quick",
     "tier": "Mid",
-    "channel": "openrouter",
-    "model": "openai/gpt-6.1-terra",
+    "channel": "chatgpt-plan",
+    "model": "gpt-6.1-terra",
     "reasoning_effort": "low",
     "reasoning_wire": "reasoning.effort=low",
     "service_tier": "normal",
@@ -63,14 +91,15 @@
     "latency_measured": false,
     "use_when": "Code exploration and general research with clear conditions, small implementations",
     "avoid_when": "Unclear architecture, final security review",
-    "input_per_million": 1.0,
-    "output_per_million": 5.0
+    "fallback_routes": [
+      "M-Haiku-Quick"
+    ]
   },
   {
     "name": "M-Terra-Balanced",
     "tier": "Mid",
-    "channel": "openrouter",
-    "model": "openai/gpt-6.1-terra",
+    "channel": "chatgpt-plan",
+    "model": "gpt-6.1-terra",
     "reasoning_effort": "medium",
     "reasoning_wire": "reasoning.effort=medium",
     "service_tier": "normal",
@@ -78,14 +107,15 @@
     "latency_measured": false,
     "use_when": "General multi-step implementation, combined doc and code analysis",
     "avoid_when": "Simple classification, final verdicts on top-difficulty tasks",
-    "input_per_million": 1.0,
-    "output_per_million": 5.0
+    "fallback_routes": [
+      "M-Haiku-Balanced"
+    ]
   },
   {
     "name": "M-Terra-Deep",
     "tier": "Mid",
-    "channel": "openrouter",
-    "model": "openai/gpt-6.1-terra",
+    "channel": "chatgpt-plan",
+    "model": "gpt-6.1-terra",
     "reasoning_effort": "high",
     "reasoning_wire": "reasoning.effort=high",
     "service_tier": "normal",
@@ -93,98 +123,57 @@
     "latency_measured": false,
     "use_when": "Many constraints, failure-cause analysis. Last step before escalating to Frontier",
     "avoid_when": "Default for everything, bulk summarization",
-    "input_per_million": 1.0,
-    "output_per_million": 5.0
-  },
-  {
-    "name": "M-DeepSeekPro-Plain",
-    "tier": "Mid",
-    "channel": "openrouter",
-    "model": "deepseek/deepseek-v4-pro",
-    "reasoning_effort": "none",
-    "reasoning_wire": "enabled=false",
-    "service_tier": "normal",
-    "latency_intent": "low-latency",
-    "latency_measured": false,
-    "use_when": "Code writing and format conversion from clear requirements. Experiment comparing a premium model in non-reasoning mode",
-    "avoid_when": "Complex design, hard problems with reasoning off",
-    "input_per_million": 0.816234,
-    "output_per_million": 1.632468
-  },
-  {
-    "name": "M-DeepSeekPro-Reason",
-    "tier": "Mid",
-    "channel": "openrouter",
-    "model": "deepseek/deepseek-v4-pro",
-    "reasoning_effort": "high",
-    "reasoning_wire": "reasoning.effort=high",
-    "service_tier": "normal",
-    "latency_intent": "accuracy-first",
-    "latency_measured": false,
-    "use_when": "Deep code analysis and implementation, logic review of long documents under cost limits",
-    "avoid_when": "Extraction, bulk classification. Never set medium/low on this model",
-    "input_per_million": 0.816234,
-    "output_per_million": 1.632468
+    "fallback_routes": [
+      "M-Haiku-Balanced"
+    ]
   },
   {
     "name": "M-Haiku-Quick",
     "tier": "Mid",
-    "channel": "openrouter",
-    "model": "anthropic/claude-haiku-5.5",
+    "channel": "claude-plan",
+    "model": "claude-haiku-5-5",
     "reasoning_effort": "low",
-    "reasoning_wire": "verbosity=low",
+    "reasoning_wire": "output_config.effort=low",
     "service_tier": "normal",
     "latency_intent": "low-latency",
     "latency_measured": false,
-    "use_when": "Search digests, summaries, clear small edits with input <100K",
-    "avoid_when": "Long inputs >=100K, hard reasoning",
-    "input_per_million": 0.09999999999999999,
-    "output_per_million": 0.5
+    "use_when": "Search digests, summaries, clear small edits",
+    "avoid_when": "Hard reasoning, final verdicts",
+    "fallback_routes": [
+      "M-Terra-Quick"
+    ]
   },
   {
     "name": "M-Haiku-Balanced",
     "tier": "Mid",
-    "channel": "openrouter",
-    "model": "anthropic/claude-haiku-5.5",
+    "channel": "claude-plan",
+    "model": "claude-haiku-5-5",
     "reasoning_effort": "medium",
-    "reasoning_wire": "verbosity=medium",
+    "reasoning_wire": "output_config.effort=medium",
     "service_tier": "normal",
     "latency_intent": "balanced",
     "latency_measured": false,
-    "use_when": "Default route. General research and small implementations with input <100K. For long input pick another route",
-    "avoid_when": "Unconditional assignment at >=100K, final high-risk judgment",
-    "input_per_million": 0.09999999999999999,
-    "output_per_million": 0.5
+    "use_when": "Default route. General research and small implementations",
+    "avoid_when": "Final high-risk judgment, hard multi-file design",
+    "fallback_routes": [
+      "M-Terra-Balanced"
+    ]
   },
   {
-    "name": "M-Qwen-Lite",
-    "tier": "Mid",
-    "channel": "openrouter",
-    "model": "qwen/qwen3.8-flash",
-    "reasoning_effort": "none",
-    "reasoning_wire": "enabled=false",
-    "service_tier": "normal",
-    "latency_intent": "low-latency",
-    "latency_measured": false,
-    "use_when": "Simple digests of long material, extraction including vision. Reasoning explicitly off because effort choices are undisclosed",
-    "avoid_when": "Unverified low/medium/high settings, deep reasoning",
-    "input_per_million": 0.15,
-    "output_per_million": 0.47
-  },
-  {
-    "name": "L-GLM-Extract",
+    "name": "L-Luna-Extract",
     "tier": "Low",
-    "channel": "openrouter",
-    "model": "z-ai/glm-5.3-flash",
+    "channel": "chatgpt-plan",
+    "model": "gpt-6-luna",
     "reasoning_effort": "low",
     "reasoning_wire": "reasoning.effort=low",
     "service_tier": "normal",
     "latency_intent": "low-latency",
     "latency_measured": false,
     "use_when": "Narrow extraction, classification, format conversion, simple edits. Parent verifies results",
-    "avoid_when": "Arbitrary none/medium settings, important unverified changes",
-    "input_per_million": 0.0497,
-    "output_per_million": 0.0701
+    "avoid_when": "Important unverified changes, hard reasoning",
+    "fallback_routes": [
+      "M-Haiku-Quick"
+    ]
   },
   {
     "name": "Free-Nemotron-Visual",
@@ -196,7 +185,7 @@
     "service_tier": "normal",
     "latency_intent": "latency-tolerant",
     "latency_measured": false,
-    "use_when": "Free image/text extraction experiments. Reasoning explicitly off. No paid fallback",
+    "use_when": "Free image/text extraction experiments. Reasoning explicitly off. Stays on the free tier",
     "avoid_when": "Deadline-sensitive work, personal data, high-risk judgment",
     "input_per_million": 0.0,
     "output_per_million": 0.0

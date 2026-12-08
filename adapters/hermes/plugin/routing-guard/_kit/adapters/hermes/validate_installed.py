@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from typing import Annotated, Optional
 
 import typer
-from pydantic import DirectoryPath
+from pydantic import DirectoryPath, FilePath
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))  # 스크립트로 직접 실행해도 core 를 import 할 수 있게 한다
@@ -61,7 +61,7 @@ def load_inheritance(config_py):
     return ns["_child_reasoning"]
 
 
-def run(hermes_home):
+def run(hermes_home, proposal_path=PROPOSAL):
     home = pathlib.Path(hermes_home)
     agent_dir = home / "hermes-agent"
     plugin = home / "plugins" / "advanced-delegation" / "model_map.py"
@@ -94,15 +94,15 @@ def run(hermes_home):
           child_reasoning(parent, {"reasoning_effort": "medium"}, "none") == {"enabled": False})
 
     # 설치된 플러그인의 옵션 파서가 제안 파일을 어떻게 읽는지 확인한다
-    proposal = json.loads(PROPOSAL.read_text(encoding="utf-8"))
+    proposal = json.loads(pathlib.Path(proposal_path).read_text(encoding="utf-8"))
     parsed = load_plugin_parser(plugin)["configured_options"]({"options": proposal["options"]})
     names = [o["name"] for o in proposal["options"]]
     routes = [parsed[n]["route"] for n in parsed]
     check("installed-parser-keeps-every-option-in-order", list(parsed) == names)
     check("installed-parser-keeps-explicit-effort-and-tier",
           all(r.get("reasoning_effort") and r.get("service_tier") == "normal" for r in routes))
-    check("installed-parser-keeps-explicit-empty-fallback",
-          all(r.get("fallback_providers") == [] for r in routes))
+    check("installed-parser-keeps-declared-fallback",
+          [r.get("fallback_providers") for r in routes] == [o["fallback_providers"] for o in proposal["options"]])
     check("proposal-default-is-an-option", proposal["default"] in parsed)
     return {"kind": "installed Hermes conversion-function probes, NOT inference",
             "checks": checks, "passed": sum(c["passed"] for c in checks), "count": len(checks),
@@ -111,6 +111,7 @@ def run(hermes_home):
 
 class Args(cliutil.Args):
     hermes_home: DirectoryPath
+    proposal: FilePath
     out: Optional[pathlib.Path] = None
 
 
@@ -120,12 +121,13 @@ app = cliutil.make_app()
 @app.command(help=__doc__)
 def main(
     hermes_home: Annotated[Optional[pathlib.Path], typer.Option(envvar="HERMES_HOME", help="Hermes 홈 폴더. 환경 변수 HERMES_HOME 으로도 지정")] = None,
+    proposal: Annotated[pathlib.Path, typer.Option(help="검사할 model-map 제안 파일", show_default="adapters/hermes/model-map-proposal.json")] = PROPOSAL,
     out: Annotated[Optional[pathlib.Path], typer.Option(help="결과 JSON 저장 경로(생략하면 출력만)")] = None,
 ):
     if hermes_home is None:
         raise typer.BadParameter("--hermes-home 또는 환경 변수 HERMES_HOME 이 필요합니다")
-    a = cliutil.parse_args(Args, hermes_home=hermes_home, out=out)
-    result = run(a.hermes_home)
+    a = cliutil.parse_args(Args, hermes_home=hermes_home, proposal=proposal, out=out)
+    result = run(a.hermes_home, a.proposal)
     for c in result["checks"]:
         print(("PASS " if c["passed"] else "FAIL ") + c["name"])
     print(f"{result['passed']}/{result['count']} passed")

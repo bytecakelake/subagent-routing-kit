@@ -31,12 +31,13 @@ hermes gateway restart -y
 
 | 명령 | 하는 일 |
 |---|---|
-| `hermes routing-kit doctor` | 의존성과 `_kit/` 스크립트 사본이 갖춰졌는지 확인 |
+| `hermes routing-kit doctor` | 의존성, `_kit/` 스크립트 사본, 사용자 제안이 있는지 확인 |
+| `hermes routing-kit configure` | 구독·플랜·종량제 허용 여부에 맞는 사용자 제안을 만든다(`--chatgpt-plan`, `--claude-plan`, `--no-metered`, `--no-fallback`, `--exclude`, `--default`, `--show`). 설정은 플러그인 데이터 폴더에 남아 업데이트 뒤 인자 없이 다시 실행하면 된다 |
 | `hermes routing-kit apply` | 모델맵 제안 검증(드라이런). `--apply` 로 백업 후 적용, `--print-yaml` 로 블록 출력 |
 | `hermes routing-kit check-latest` | 고정 모델보다 새 버전이 나왔거나 사라진 모델 점검(종료 코드 1 = 갱신 필요) |
 | `hermes routing-kit validate` | 설치된 Hermes 가 제안을 의도대로 읽는지 검사(현재 프로필의 홈을 기본으로 씀) |
 
-하위 명령 뒤의 인자는 저장소 스크립트에 그대로 넘어갑니다. 스크립트는 Hermes 와 같은 파이썬으로 **별도 프로세스**에서 실행되므로 `core`·`adapters` 모듈이 Hermes 프로세스에 섞이지 않습니다. 다른 프로필은 `hermes -p <프로필> routing-kit ...` 로 지정합니다.
+사용자 제안이 있으면 `apply`·`validate` 는 키트 기본 제안 대신 그것을 씁니다. 플러그인은 스킬 `routing-guard:model-map-setup`(질문 → configure → apply → 실호출 검증 안내)도 함께 등록합니다. 하위 명령 뒤의 인자는 저장소 스크립트에 그대로 넘어갑니다. 스크립트는 Hermes 와 같은 파이썬으로 **별도 프로세스**에서 실행되므로 `core`·`adapters` 모듈이 Hermes 프로세스에 섞이지 않습니다. 다른 프로필은 `hermes -p <프로필> routing-kit ...` 로 지정합니다.
 
 ## 설정
 
@@ -49,8 +50,8 @@ hermes gateway restart -y
 
 ## 검증
 
-1. 정상 호출은 그대로 통과하는지: 17개 경로 중 아무거나 `delegate_task` 로 실행.
-2. 차단이 실제로 걸리는지: `delegation.backends.model_map.options` 에서 한 경로의 `reasoning_effort` 를 `none` 으로 잠시 바꾼 뒤(예: `L-GLM-Extract`) 그 경로로 위임 → 차단 메시지와 대안 목록이 와야 합니다. 확인 후 원래 값으로 되돌리십시오.
+1. 정상 호출은 그대로 통과하는지: 등록된 경로 중 아무거나 `delegate_task` 로 실행.
+2. 차단이 실제로 걸리는지: `delegation.backends.model_map.options` 에서 한 경로의 `reasoning_effort` 를 `none` 으로 잠시 바꾼 뒤(예: `L-Luna-Extract`) 그 경로로 위임 → 차단 메시지와 대안 목록이 와야 합니다. 확인 후 원래 값으로 되돌리십시오.
 3. 되돌리기: `config.yaml` 백업을 복사하고 재시작.
 
 ## 한계

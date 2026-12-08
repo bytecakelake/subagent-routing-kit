@@ -74,6 +74,8 @@ def extract_codex_caps(m):
         # 구독 한도에서 차감되며 토큰 단가 구간이 없다.
         "long_context_surcharge_tokens": None,
         "free": False,
+        # 이 모델을 쓸 수 있는 ChatGPT 플랜. 사용자 맞춤 선택(core/selection.py)이 읽는다.
+        "plans": sorted(m.get("available_in_plans") or []),
     }
 
 

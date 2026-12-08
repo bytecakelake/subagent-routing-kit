@@ -27,7 +27,7 @@ from pydantic import FilePath, model_validator
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from adapters.hermes.export_model_map import problems  # noqa: E402
+from adapters.hermes.export_model_map import SPECS, problems, specs_for_options  # noqa: E402
 from core import cliutil, jsonio  # noqa: E402
 
 PROPOSAL = ROOT / "adapters" / "hermes" / "model-map-proposal.json"
@@ -74,7 +74,8 @@ def plugin_problems(options, default):
 
 
 def check(options, default):
-    errs = plugin_problems(options, default) + problems(options, default)
+    specs = specs_for_options(options, jsonio.load_path(SPECS))
+    errs = plugin_problems(options, default) + problems(options, default, specs)
     if errs:
         raise SystemExit("적용 중단 — 다음 문제를 먼저 고치십시오:\n  " + "\n  ".join(errs))
 
@@ -127,7 +128,7 @@ def run(exe, profile, args, timeout=180):
 
 
 def read_back(exe, profile, cfg, options, default):
-    """설정을 다시 읽어 17개 이름과 기본 경로가 실제로 들어갔는지 확인한다."""
+    """설정을 다시 읽어 모든 경로 이름과 기본 경로가 실제로 들어갔는지 확인한다."""
     problems_found = []
     code, out = run(exe, profile, ["config", "get", "delegation.backend"])
     if code != 0 or "model_map" not in out:

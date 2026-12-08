@@ -63,13 +63,13 @@ class BlockTest(unittest.TestCase):
         self.assertIn(rules.EFFORT_IMPLICIT, msg)
 
     def test_unadvertised_effort_is_blocked(self):
-        cfg = variant("L-GLM-Extract", reasoning_effort="ultra")
-        msg = guard.guard_call({"tasks": [{"goal": "x", "option": "L-GLM-Extract"}]}, cfg, CAPS)
+        cfg = variant("L-Luna-Extract", reasoning_effort="ultra")
+        msg = guard.guard_call({"tasks": [{"goal": "x", "option": "L-Luna-Extract"}]}, cfg, CAPS)
         self.assertIn(rules.EFFORT_UNADVERTISED, msg)
 
     def test_disabling_mandatory_reasoning_is_blocked(self):
-        cfg = variant("L-GLM-Extract", reasoning_effort="none")
-        msg = guard.guard_call({"tasks": [{"goal": "x", "option": "L-GLM-Extract"}]}, cfg, CAPS)
+        cfg = variant("L-Luna-Extract", reasoning_effort="none")
+        msg = guard.guard_call({"tasks": [{"goal": "x", "option": "L-Luna-Extract"}]}, cfg, CAPS)
         self.assertIn(rules.EFFORT_CANNOT_DISABLE, msg)
 
     def test_unknown_model_is_blocked_and_message_points_at_sync(self):
@@ -84,10 +84,13 @@ class BlockTest(unittest.TestCase):
                                            cfg, CAPS, strict=False))
 
     def test_image_task_on_text_only_route_is_blocked(self):
-        text_only = [o for o in PROPOSAL["options"] if o["name"] == "M-DeepSeekPro-Plain"]
-        self.assertNotIn("image", CAPS[text_only[0]["model"]].input_modalities)
-        args = {"images": ["chart.png"], "tasks": [{"goal": "read the chart", "option": "M-DeepSeekPro-Plain"}]}
-        msg = guard.guard_call(args, config(), CAPS)
+        # 지금 경로는 모두 이미지를 받으므로, 텍스트 전용 모델(능력 사본의 가상 모델)로 바꿔 검사한다.
+        caps = dict(CAPS, **{"text/only-1": rules.ModelCaps.from_dict("text/only-1", {
+            "input_modalities": ["text"], "supports_tools": True, "supports_reasoning": True,
+            "supported_efforts": ["low"]})})
+        cfg = variant("L-Luna-Extract", model="text/only-1")
+        args = {"images": ["chart.png"], "tasks": [{"goal": "read the chart", "option": "L-Luna-Extract"}]}
+        msg = guard.guard_call(args, cfg, caps)
         self.assertIn(f"{rules.MODALITY_UNSUPPORTED}:image", msg)
 
     def test_free_route_with_fallback_is_blocked(self):
@@ -96,8 +99,8 @@ class BlockTest(unittest.TestCase):
         self.assertIn(rules.FREE_TO_PAID_FALLBACK, msg)
 
     def test_block_message_lists_alternatives(self):
-        cfg = variant("L-GLM-Extract", reasoning_effort="none")
-        msg = guard.guard_call({"tasks": [{"goal": "x", "option": "L-GLM-Extract"}]}, cfg, CAPS)
+        cfg = variant("L-Luna-Extract", reasoning_effort="none")
+        msg = guard.guard_call({"tasks": [{"goal": "x", "option": "L-Luna-Extract"}]}, cfg, CAPS)
         self.assertIn("Alternatives:", msg)
         self.assertIn("M-Haiku-Balanced", msg)
 

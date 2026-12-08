@@ -7,7 +7,12 @@
       "model": "gpt-6.2-sol",
       "reasoning_effort": "medium",
       "service_tier": "normal",
-      "fallback_providers": []
+      "fallback_providers": [
+        {
+          "provider": "claude-subscription-directsdk-experimental",
+          "model": "claude-sonnet-5-5"
+        }
+      ]
     },
     {
       "name": "F-Astra-Deep",
@@ -16,7 +21,12 @@
       "model": "gpt-6.2-astra",
       "reasoning_effort": "high",
       "service_tier": "normal",
-      "fallback_providers": []
+      "fallback_providers": [
+        {
+          "provider": "claude-subscription-directsdk-experimental",
+          "model": "claude-opus-5-5"
+        }
+      ]
     },
     {
       "name": "F-Sonnet-Code",
@@ -25,7 +35,12 @@
       "model": "claude-sonnet-5-5",
       "reasoning_effort": "medium",
       "service_tier": "normal",
-      "fallback_providers": []
+      "fallback_providers": [
+        {
+          "provider": "openai-codex",
+          "model": "gpt-6.2-sol"
+        }
+      ]
     },
     {
       "name": "F-Sonnet-Debug",
@@ -34,92 +49,114 @@
       "model": "claude-sonnet-5-5",
       "reasoning_effort": "high",
       "service_tier": "normal",
-      "fallback_providers": []
+      "fallback_providers": [
+        {
+          "provider": "openai-codex",
+          "model": "gpt-6.2-sol"
+        }
+      ]
+    },
+    {
+      "name": "F-Opus-Deep",
+      "description": "Highest-difficulty exception: long-horizon agentic work, hard design with conflicting constraints, final review where failure is costly. Use when F2 routes are not enough. Avoid: Routine implementation, anything an F1/F2 route handles. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
+      "provider": "claude-subscription-directsdk-experimental",
+      "model": "claude-opus-5-5",
+      "reasoning_effort": "high",
+      "service_tier": "normal",
+      "fallback_providers": [
+        {
+          "provider": "openai-codex",
+          "model": "gpt-6.2-astra"
+        }
+      ]
     },
     {
       "name": "M-Terra-Quick",
-      "description": "Code exploration and general research with clear conditions, small implementations. Avoid: Unclear architecture, final security review. reasoning=low; speed=normal(low-latency, unmeasured); billing=metered.",
-      "provider": "openrouter",
-      "model": "openai/gpt-6.1-terra",
+      "description": "Code exploration and general research with clear conditions, small implementations. Avoid: Unclear architecture, final security review. reasoning=low; speed=normal(low-latency, unmeasured); billing=plan quota.",
+      "provider": "openai-codex",
+      "model": "gpt-6.1-terra",
       "reasoning_effort": "low",
       "service_tier": "normal",
-      "fallback_providers": []
+      "fallback_providers": [
+        {
+          "provider": "claude-subscription-directsdk-experimental",
+          "model": "claude-haiku-5-5"
+        }
+      ]
     },
     {
       "name": "M-Terra-Balanced",
-      "description": "General multi-step implementation, combined doc and code analysis. Avoid: Simple classification, final verdicts on top-difficulty tasks. reasoning=medium; speed=normal(balanced, unmeasured); billing=metered.",
-      "provider": "openrouter",
-      "model": "openai/gpt-6.1-terra",
+      "description": "General multi-step implementation, combined doc and code analysis. Avoid: Simple classification, final verdicts on top-difficulty tasks. reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
+      "provider": "openai-codex",
+      "model": "gpt-6.1-terra",
       "reasoning_effort": "medium",
       "service_tier": "normal",
-      "fallback_providers": []
+      "fallback_providers": [
+        {
+          "provider": "claude-subscription-directsdk-experimental",
+          "model": "claude-haiku-5-5"
+        }
+      ]
     },
     {
       "name": "M-Terra-Deep",
-      "description": "Many constraints, failure-cause analysis. Last step before escalating to Frontier. Avoid: Default for everything, bulk summarization. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=metered.",
-      "provider": "openrouter",
-      "model": "openai/gpt-6.1-terra",
+      "description": "Many constraints, failure-cause analysis. Last step before escalating to Frontier. Avoid: Default for everything, bulk summarization. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
+      "provider": "openai-codex",
+      "model": "gpt-6.1-terra",
       "reasoning_effort": "high",
       "service_tier": "normal",
-      "fallback_providers": []
-    },
-    {
-      "name": "M-DeepSeekPro-Plain",
-      "description": "Code writing and format conversion from clear requirements. Experiment comparing a premium model in non-reasoning mode. Avoid: Complex design, hard problems with reasoning off. reasoning=none; speed=normal(low-latency, unmeasured); billing=metered.",
-      "provider": "openrouter",
-      "model": "deepseek/deepseek-v4-pro",
-      "reasoning_effort": "none",
-      "service_tier": "normal",
-      "fallback_providers": []
-    },
-    {
-      "name": "M-DeepSeekPro-Reason",
-      "description": "Deep code analysis and implementation, logic review of long documents under cost limits. Avoid: Extraction, bulk classification. Never set medium/low on this model. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=metered.",
-      "provider": "openrouter",
-      "model": "deepseek/deepseek-v4-pro",
-      "reasoning_effort": "high",
-      "service_tier": "normal",
-      "fallback_providers": []
+      "fallback_providers": [
+        {
+          "provider": "claude-subscription-directsdk-experimental",
+          "model": "claude-haiku-5-5"
+        }
+      ]
     },
     {
       "name": "M-Haiku-Quick",
-      "description": "Search digests, summaries, clear small edits with input <100K. Avoid: Long inputs >=100K, hard reasoning. reasoning=low; speed=normal(low-latency, unmeasured); billing=metered.",
-      "provider": "openrouter",
-      "model": "anthropic/claude-haiku-5.5",
+      "description": "Search digests, summaries, clear small edits. Avoid: Hard reasoning, final verdicts. reasoning=low; speed=normal(low-latency, unmeasured); billing=plan quota.",
+      "provider": "claude-subscription-directsdk-experimental",
+      "model": "claude-haiku-5-5",
       "reasoning_effort": "low",
       "service_tier": "normal",
-      "fallback_providers": []
+      "fallback_providers": [
+        {
+          "provider": "openai-codex",
+          "model": "gpt-6.1-terra"
+        }
+      ]
     },
     {
       "name": "M-Haiku-Balanced",
-      "description": "Default route. General research and small implementations with input <100K. For long input pick another route. Avoid: Unconditional assignment at >=100K, final high-risk judgment. reasoning=medium; speed=normal(balanced, unmeasured); billing=metered.",
-      "provider": "openrouter",
-      "model": "anthropic/claude-haiku-5.5",
+      "description": "Default route. General research and small implementations. Avoid: Final high-risk judgment, hard multi-file design. reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
+      "provider": "claude-subscription-directsdk-experimental",
+      "model": "claude-haiku-5-5",
       "reasoning_effort": "medium",
       "service_tier": "normal",
-      "fallback_providers": []
+      "fallback_providers": [
+        {
+          "provider": "openai-codex",
+          "model": "gpt-6.1-terra"
+        }
+      ]
     },
     {
-      "name": "M-Qwen-Lite",
-      "description": "Simple digests of long material, extraction including vision. Reasoning explicitly off because effort choices are undisclosed. Avoid: Unverified low/medium/high settings, deep reasoning. reasoning=none; speed=normal(low-latency, unmeasured); billing=metered.",
-      "provider": "openrouter",
-      "model": "qwen/qwen3.8-flash",
-      "reasoning_effort": "none",
-      "service_tier": "normal",
-      "fallback_providers": []
-    },
-    {
-      "name": "L-GLM-Extract",
-      "description": "Narrow extraction, classification, format conversion, simple edits. Parent verifies results. Avoid: Arbitrary none/medium settings, important unverified changes. reasoning=low; speed=normal(low-latency, unmeasured); billing=metered.",
-      "provider": "openrouter",
-      "model": "z-ai/glm-5.3-flash",
+      "name": "L-Luna-Extract",
+      "description": "Narrow extraction, classification, format conversion, simple edits. Parent verifies results. Avoid: Important unverified changes, hard reasoning. reasoning=low; speed=normal(low-latency, unmeasured); billing=plan quota.",
+      "provider": "openai-codex",
+      "model": "gpt-6-luna",
       "reasoning_effort": "low",
       "service_tier": "normal",
-      "fallback_providers": []
+      "fallback_providers": [
+        {
+          "provider": "claude-subscription-directsdk-experimental",
+          "model": "claude-haiku-5-5"
+        }
+      ]
     },
     {
       "name": "Free-Nemotron-Visual",
-      "description": "Free image/text extraction experiments. Reasoning explicitly off. No paid fallback. Avoid: Deadline-sensitive work, personal data, high-risk judgment. reasoning=none; speed=normal(latency-tolerant, unmeasured); billing=metered.",
+      "description": "Free image/text extraction experiments. Reasoning explicitly off. Stays on the free tier. Avoid: Deadline-sensitive work, personal data, high-risk judgment. reasoning=none; speed=normal(latency-tolerant, unmeasured); billing=metered.",
       "provider": "openrouter",
       "model": "nvidia/nemotron-3.5-super-vl:free",
       "reasoning_effort": "none",

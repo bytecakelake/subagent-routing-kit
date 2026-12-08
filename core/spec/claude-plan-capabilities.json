@@ -1,15 +1,65 @@
 {
   "collected_at": "2026-12-09",
   "source": {
-    "note": "Hand-maintained. Claude subscription plans have no public unauthenticated model catalog, so these values are copied from Anthropic's documentation. Re-check them whenever a route moves to a new Claude model.",
+    "note": "Hand-maintained. Claude subscription plans have no public unauthenticated model catalog, so these values are copied from Anthropic's documentation. `plans` lists the plans whose included usage covers the model without paid usage credits. Re-check them whenever a route moves to a new Claude model.",
     "urls": [
       "https://platform.claude.com/docs/en/about-claude/models/overview",
       "https://platform.claude.com/docs/en/build-with-claude/effort",
-      "https://code.claude.com/docs/en/model-config"
+      "https://code.claude.com/docs/en/model-config",
+      "https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan",
+      "https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans"
     ],
-    "plan_notes": "On Pro, Fable models and the Opus 1M window draw from paid usage credits from the first request; Max includes Fable up to a share of weekly limits. Keep such models out of plan routes unless the plan includes them."
+    "plan_notes": "Fable models run only on prepaid usage credits on Pro (official), so they stay out until the plan includes them. Usage credits are prepaid: with no balance, a credit-only request is refused, not billed. Opus 5.5 is listed for Pro because a Pro account ran it at about 350K input tokens without credits (observed 2026-12-09), although a third-party client note says the Opus 1M window draws credits on Pro; confirm with a live call after changing plans."
   },
   "models": {
+    "claude-haiku-5-5": {
+      "context_tokens": 1000000,
+      "free": false,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "long_context_surcharge_tokens": null,
+      "plans": [
+        "pro",
+        "max",
+        "ultra"
+      ],
+      "reasoning_mandatory": true,
+      "supported_efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "supports_reasoning": true,
+      "supports_tools": true
+    },
+    "claude-opus-5-5": {
+      "context_tokens": 1000000,
+      "free": false,
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "long_context_surcharge_tokens": null,
+      "plans": [
+        "pro",
+        "max",
+        "ultra"
+      ],
+      "reasoning_mandatory": true,
+      "supported_efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "supports_reasoning": true,
+      "supports_tools": true
+    },
     "claude-sonnet-5-5": {
       "context_tokens": 1000000,
       "free": false,
@@ -18,6 +68,11 @@
         "text"
       ],
       "long_context_surcharge_tokens": null,
+      "plans": [
+        "pro",
+        "max",
+        "ultra"
+      ],
       "reasoning_mandatory": true,
       "supported_efforts": [
         "low",

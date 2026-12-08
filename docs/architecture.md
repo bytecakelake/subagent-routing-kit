@@ -94,3 +94,11 @@ docs/                      설계·근거·검증 기록
   로 설치 때 Hermes 가 의존성 동의를 받아 준비하게 함. 명령은 플러그인의 `_kit/`(저장소 스크립트 사본,
   `sync_plugin.py` 가 동기화·고아 파일 제거)을 Hermes 와 같은 파이썬의 별도 프로세스로 실행한다.
   `hermes plugins install bytecakelake/subagent-routing-kit#adapters/hermes/plugin/routing-guard` 로 설치.
+- 2026-12-09: 명세를 "후보 전체"로 바꾸고 사용자 맞춤 선택을 추가. `core/selection.py` 가 사용자의 구독·플랜
+  (능력 데이터의 `plans`)·종량제 허용·제외 목록으로 경로를 고르고, 구독 경로의 `fallback_routes` 를 검사한다
+  (다른 구독의 경로만, 대체 모델이 같은 추론 강도를 지원). Hermes 어댑터는 이를 `fallback_providers` 로 내보내며
+  설명에는 쓰지 않는다. `hermes routing-kit configure` 와 플러그인 번들 스킬 `routing-guard:model-map-setup` 추가.
+  중간·하위 등급을 구독(Terra·Luna·Haiku)으로 옮기고 Opus 를 F3 로 추가, 종량제는 오디오·Gemini·무료 4경로만.
+  `sync_plugin.py` 의 MAPPING 을 사전에서 쌍 목록으로 바꿈(같은 원본이 가드 사본과 _kit 사본 두 곳으로 가는데
+  사전 키가 겹쳐 가드 사본이 동기화에서 빠지던 결함).
+
