@@ -1,0 +1,158 @@
+{
+  "options": [
+    {
+      "name": "F-Sol-Standard",
+      "description": "Hard design, evidence cross-checking. Mid tier is not enough but max reasoning is unnecessary. Avoid: Short summaries, simple extraction. reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
+      "provider": "openai-codex",
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "medium",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "F-Astra-Deep",
+      "description": "Conflicting constraints, hard root-cause analysis, final review where failure is costly. Avoid: Repeated retries of the same task, time-sensitive simple work. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
+      "provider": "openai-codex",
+      "model": "gpt-6.2-astra",
+      "reasoning_effort": "high",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "F-Sonnet-Code",
+      "description": "Multi-file implementation, refactoring, code review. Use after a smaller model fails. Avoid: One-line edits, bulk document cleanup. reasoning=medium; speed=normal(balanced, unmeasured); billing=plan quota.",
+      "provider": "claude-subscription-directsdk-experimental",
+      "model": "claude-sonnet-5-5",
+      "reasoning_effort": "medium",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "F-Sonnet-Debug",
+      "description": "Hard-to-reproduce bugs, complex code paths, design flaw analysis. Avoid: Narrow mechanical code changes. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=plan quota.",
+      "provider": "claude-subscription-directsdk-experimental",
+      "model": "claude-sonnet-5-5",
+      "reasoning_effort": "high",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "M-Terra-Quick",
+      "description": "Code exploration and general research with clear conditions, small implementations. Avoid: Unclear architecture, final security review. reasoning=low; speed=normal(low-latency, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "openai/gpt-6.1-terra",
+      "reasoning_effort": "low",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "M-Terra-Balanced",
+      "description": "General multi-step implementation, combined doc and code analysis. Avoid: Simple classification, final verdicts on top-difficulty tasks. reasoning=medium; speed=normal(balanced, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "openai/gpt-6.1-terra",
+      "reasoning_effort": "medium",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "M-Terra-Deep",
+      "description": "Many constraints, failure-cause analysis. Last step before escalating to Frontier. Avoid: Default for everything, bulk summarization. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "openai/gpt-6.1-terra",
+      "reasoning_effort": "high",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "M-DeepSeekPro-Plain",
+      "description": "Code writing and format conversion from clear requirements. Experiment comparing a premium model in non-reasoning mode. Avoid: Complex design, hard problems with reasoning off. reasoning=none; speed=normal(low-latency, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "deepseek/deepseek-v4-pro",
+      "reasoning_effort": "none",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "M-DeepSeekPro-Reason",
+      "description": "Deep code analysis and implementation, logic review of long documents under cost limits. Avoid: Extraction, bulk classification. Never set medium/low on this model. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "deepseek/deepseek-v4-pro",
+      "reasoning_effort": "high",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "M-Haiku-Quick",
+      "description": "Search digests, summaries, clear small edits with input <100K. Avoid: Long inputs >=100K, hard reasoning. reasoning=low; speed=normal(low-latency, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "anthropic/claude-haiku-5.5",
+      "reasoning_effort": "low",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "M-Haiku-Balanced",
+      "description": "Default route. General research and small implementations with input <100K. For long input pick another route. Avoid: Unconditional assignment at >=100K, final high-risk judgment. reasoning=medium; speed=normal(balanced, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "anthropic/claude-haiku-5.5",
+      "reasoning_effort": "medium",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "M-Qwen-Lite",
+      "description": "Simple digests of long material, extraction including vision. Reasoning explicitly off because effort choices are undisclosed. Avoid: Unverified low/medium/high settings, deep reasoning. reasoning=none; speed=normal(low-latency, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "qwen/qwen3.8-flash",
+      "reasoning_effort": "none",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "L-GLM-Extract",
+      "description": "Narrow extraction, classification, format conversion, simple edits. Parent verifies results. Avoid: Arbitrary none/medium settings, important unverified changes. reasoning=low; speed=normal(low-latency, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "z-ai/glm-5.3-flash",
+      "reasoning_effort": "low",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "Free-Nemotron-Visual",
+      "description": "Free image/text extraction experiments. Reasoning explicitly off. No paid fallback. Avoid: Deadline-sensitive work, personal data, high-risk judgment. reasoning=none; speed=normal(latency-tolerant, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "reasoning_effort": "none",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "MM-MiMo-Inspect",
+      "description": "Simple screen, chart, and image content extraction. Reasoning off because effort levels are undisclosed. Avoid: Deep visual reasoning, assuming direct audio/video input. reasoning=none; speed=normal(low-latency, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "xiaomi/mimo-v2.6-flash",
+      "reasoning_effort": "none",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "MM-Gemini-Inspect",
+      "description": "Complex charts, documents, screens that a cheap vision model missed. Avoid: Bulk simple OCR, composite diagrams needing advanced reasoning. reasoning=low; speed=normal(low-latency, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "google/gemini-4-argon",
+      "reasoning_effort": "low",
+      "service_tier": "normal",
+      "fallback_providers": []
+    },
+    {
+      "name": "MM-Gemini-Reason",
+      "description": "Relational reasoning across several diagrams/images, verifying visual contradictions. Avoid: Simple image description, long unbounded-cost analysis. reasoning=high; speed=normal(accuracy-first, unmeasured); billing=metered.",
+      "provider": "openrouter",
+      "model": "google/gemini-4-argon",
+      "reasoning_effort": "high",
+      "service_tier": "normal",
+      "fallback_providers": []
+    }
+  ],
+  "default": "M-Haiku-Balanced"
+}

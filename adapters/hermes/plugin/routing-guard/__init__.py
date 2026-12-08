@@ -66,3 +66,8 @@ def register(ctx) -> None:
 
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     logger.info("routing-guard 활성 (strict_unknown_model=%s, capabilities=%s)", strict, caps_path)
+    # `hermes routing-kit ...` 명령. 이 기능이 없는 Hermes 에서도 가드는 계속 동작해야 한다.
+    if hasattr(ctx, "register_cli_command"):
+        from .cli import register as register_cli
+
+        register_cli(ctx)

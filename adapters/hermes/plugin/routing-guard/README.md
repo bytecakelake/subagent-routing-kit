@@ -20,19 +20,23 @@
 ## 설치
 
 ```powershell
-$src = "C:\Users\BCL\HermesWorkspace\projects\subagent-routing-kit\adapters\hermes\plugin\routing-guard"
-$dst = "$env:LOCALAPPDATA\hermes\plugins\routing-guard"
-Copy-Item -Recurse -Force $src $dst
-```
-
-`plugins.enabled` 는 허용 목록이므로 이름을 추가해야 로드됩니다. 현재 목록에 `routing-guard` 를 더해 그대로 설정하십시오.
-
-```powershell
-hermes config set plugins.enabled '["advanced-delegation","disk-cleanup","model-leaderboard","openrouter-picker","security-guidance","routing-guard"]'
+hermes plugins install bytecakelake/subagent-routing-kit#adapters/hermes/plugin/routing-guard
+hermes plugins enable routing-guard
 hermes gateway restart -y
 ```
 
-재시작 후 로그에 `routing-guard 활성` 이 보이면 로드된 것입니다.
+설치할 때 Python 의존성(`orjson`, `httpx`, `pydantic`, `typer`) 준비 여부를 묻습니다. 이 의존성은 `hermes routing-kit` 명령의 스크립트용이고, 가드(훅) 자체는 표준 라이브러리만 씁니다. 거절해도 가드는 동작하며, 나중에 `hermes plugins enable routing-guard` 를 다시 실행하면 다시 묻습니다. 재시작 후 로그에 `routing-guard 활성` 이 보이면 로드된 것입니다. 업데이트는 `hermes plugins update routing-guard` 입니다.
+
+## `hermes routing-kit` 명령
+
+| 명령 | 하는 일 |
+|---|---|
+| `hermes routing-kit doctor` | 의존성과 `_kit/` 스크립트 사본이 갖춰졌는지 확인 |
+| `hermes routing-kit apply` | 모델맵 제안 검증(드라이런). `--apply` 로 백업 후 적용, `--print-yaml` 로 블록 출력 |
+| `hermes routing-kit check-latest` | 고정 모델보다 새 버전이 나왔거나 사라진 모델 점검(종료 코드 1 = 갱신 필요) |
+| `hermes routing-kit validate` | 설치된 Hermes 가 제안을 의도대로 읽는지 검사(현재 프로필의 홈을 기본으로 씀) |
+
+하위 명령 뒤의 인자는 저장소 스크립트에 그대로 넘어갑니다. 스크립트는 Hermes 와 같은 파이썬으로 **별도 프로세스**에서 실행되므로 `core`·`adapters` 모듈이 Hermes 프로세스에 섞이지 않습니다. 다른 프로필은 `hermes -p <프로필> routing-kit ...` 로 지정합니다.
 
 ## 설정
 
@@ -52,6 +56,6 @@ hermes gateway restart -y
 ## 한계
 
 - `delegate_task` 인자에 없는 정보(입력 토큰 수, 승인 필요 여부, 위험도, 쓰기 범위)는 판정에 쓰지 못합니다. 그래서 길이 할증·승인 규칙은 런타임에서 강제되지 않습니다.
-- 능력 데이터는 스냅샷입니다. 새 모델을 추가하면 `python adapters/hermes/sync_plugin.py` 로 갱신해야 하며, 갱신 전에는 `strict_unknown_model: true` 인 경우 그 경로가 차단됩니다.
+- 능력 데이터는 스냅샷입니다. 새 모델을 추가하면 저장소에서 `python adapters/hermes/sync_plugin.py` 로 사본을 갱신해 커밋하고 `hermes plugins update routing-guard` 로 받아야 하며, 갱신 전에는 `strict_unknown_model: true` 인 경우 그 경로가 차단됩니다.
 - 가드 자체에 예외가 나면 **통과시키고 경고 로그를 남깁니다**. 버그로 모든 위임이 막히는 쪽이 더 위험하기 때문입니다. 로그에서 `routing-guard: 검사에 실패해` 를 확인하십시오.
 - 이 플러그인은 `model_map` 백엔드에만 관여합니다. `default`·`profile_routes` 백엔드에서는 아무것도 하지 않습니다.

@@ -19,9 +19,23 @@ sys.path.insert(0, str(ROOT))  # 스크립트로 직접 실행해도 core 를 im
 from core import cliutil  # noqa: E402
 
 PLUGIN = ROOT / "adapters" / "hermes" / "plugin" / "routing-guard"
+KIT = PLUGIN / "_kit"
+# `hermes routing-kit ...` 명령이 실행하는 스크립트와 그 의존 파일. 저장소와 같은 상대 경로로 _kit/ 에 둔다.
+# 스크립트는 자기 위치에서 ROOT 를 찾으므로 _kit 이 저장소 뿌리 역할을 한다.
+KIT_FILES = (
+    "core/__init__.py", "core/cliutil.py", "core/jsonio.py",
+    "core/eligibility/__init__.py", "core/eligibility/rules.py",
+    "core/catalog/__init__.py", "core/catalog/_http.py", "core/catalog/build_capabilities.py",
+    "core/catalog/check_latest.py",
+    "core/spec/variant-specs.json", "core/spec/model-capabilities.json",
+    "adapters/__init__.py", "adapters/hermes/__init__.py", "adapters/hermes/export_model_map.py",
+    "adapters/hermes/apply_model_map.py", "adapters/hermes/validate_installed.py",
+    "adapters/hermes/model-map-proposal.json",
+)
 MAPPING = {
     ROOT / "core" / "eligibility" / "rules.py": PLUGIN / "eligibility_rules.py",
     ROOT / "core" / "spec" / "model-capabilities.json": PLUGIN / "capabilities.json",
+    **{ROOT / f: KIT / f for f in KIT_FILES},
 }
 
 
@@ -42,6 +56,13 @@ def main(
         if not check:
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(want)
+    # 원본에서 빠진 파일이 _kit 에 남으면 설치본이 낡은 코드를 실행하므로 지운다.
+    expected = set(MAPPING.values())
+    for stray in sorted(p for p in KIT.rglob("*") if p.is_file() and "__pycache__" not in p.parts
+                        and p not in expected) if KIT.exists() else []:
+        drift.append(stray.relative_to(ROOT).as_posix() + " (stray)")
+        if not check:
+            stray.unlink()
     if check:
         if drift:
             print("DRIFT:", *drift, sep="\n  ")

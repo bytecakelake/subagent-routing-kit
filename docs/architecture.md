@@ -89,3 +89,8 @@ docs/                      설계·근거·검증 기록
   (Claude ID 는 모두 고정 스냅샷, Codex 의 latest 슬러그는 숨김 특수 프로그램용) 정확한 ID 로 고정하고
   `core/catalog/check_latest.py` 로 같은 계열의 새 버전·사라진 모델을 찾게 함. 오픈웨이트 F 6경로는
   품질 미측정·종량제라 제거(git 이력에 있음).
+- 2026-12-09: Hermes 플러그인 편의성 개선. `routing-guard` 가 `ctx.register_cli_command` 로 `hermes routing-kit`
+  (`apply`/`check-latest`/`validate`/`doctor`)을 등록하고, `plugin.yaml`(manifest v2)의 `python_dependencies`
+  로 설치 때 Hermes 가 의존성 동의를 받아 준비하게 함. 명령은 플러그인의 `_kit/`(저장소 스크립트 사본,
+  `sync_plugin.py` 가 동기화·고아 파일 제거)을 Hermes 와 같은 파이썬의 별도 프로세스로 실행한다.
+  `hermes plugins install bytecakelake/subagent-routing-kit#adapters/hermes/plugin/routing-guard` 로 설치.

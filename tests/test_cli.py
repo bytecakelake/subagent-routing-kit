@@ -200,7 +200,8 @@ class SyncCli(TempDirCase):
 
     def sandbox(self, mod):
         src, dst = self.write("src.txt", "new"), self.tmp / "out" / "dst.txt"
-        return mock.patch.multiple(mod, ROOT=self.tmp, MAPPING={src: dst}), src, dst
+        extra = {"KIT": self.tmp / "kit"} if mod is sync_plugin else {}
+        return mock.patch.multiple(mod, ROOT=self.tmp, MAPPING={src: dst}, **extra), src, dst
 
     def test_check_detects_drift_without_writing_then_sync_fixes_it(self):
         for mod in (sync_plugin, sync_skill):
@@ -215,6 +216,20 @@ class SyncCli(TempDirCase):
                 self.assertEqual(run(mod.app, "--check").exit_code, 0)
             dst.unlink()
             dst.parent.rmdir()
+
+
+    def test_stray_kit_file_is_reported_then_removed(self):
+        (self.tmp / "kit").mkdir()
+        src, dst = self.write("src.txt", "new"), self.write("kit/dst.txt", "new")
+        stray = self.write("kit/old.py", "x")
+        with mock.patch.multiple(sync_plugin, ROOT=self.tmp, KIT=self.tmp / "kit", MAPPING={src: dst}):
+            r = run(sync_plugin.app, "--check")
+            self.assertEqual(r.exit_code, 1)
+            self.assertIn("kit/old.py (stray)", r.output)
+            self.assertTrue(stray.exists())
+            self.assertEqual(run(sync_plugin.app).exit_code, 0)
+            self.assertFalse(stray.exists())
+            self.assertEqual(run(sync_plugin.app, "--check").exit_code, 0)
 
 
 class ValidateInstalledCli(TempDirCase):

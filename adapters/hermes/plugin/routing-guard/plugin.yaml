@@ -1,15 +1,26 @@
 name: routing-guard
 label: Routing Guard
 kind: standalone
-version: 0.1.0
+version: 0.2.0
+manifest_version: 2
 author: BCL
+license: Apache-2.0
+homepage: https://github.com/bytecakelake/subagent-routing-kit
 description: >
   Checks every delegate_task route against the hard rules before the spawn:
   registered route, explicit and advertised reasoning effort, verified speed
   tier, free-to-paid fallback, modalities, tool support and context limits.
   A violation blocks the call with the reason and the eligible alternatives.
-  The verdict is code, not a model recommendation. Needs a Hermes core with
-  the pre_tool_call hook and the advanced-delegation model_map backend.
+  The verdict is code, not a model recommendation. Also adds the
+  `hermes routing-kit` command (apply the model map, check for newer models,
+  validate the installed Hermes). Needs a Hermes core with the pre_tool_call
+  hook and the advanced-delegation model_map backend.
 requires_hermes: ">=0.22.5"
 provides_tools: []
 provides_hooks: [pre_tool_call]
+# `hermes routing-kit` 의 스크립트용. 가드(훅)는 표준 라이브러리만 쓴다. 저장소 requirements.txt 와 같아야 한다.
+python_dependencies:
+  - "orjson>=3.13,<4"
+  - "httpx>=0.28,<1"
+  - "pydantic>=2.14,<3"
+  - "typer>=0.27,<1"

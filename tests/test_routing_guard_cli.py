@@ -1,0 +1,131 @@
+"""routing-guard 플러그인의 `hermes routing-kit` 명령 배선을 검사한다.
+
+Hermes 를 띄우지 않고 Hermes 가 플러그인 명령을 붙이는 방식(hermes_cli/main.py 의
+_attach_plugin_cli_command: add_parser → setup_fn → set_defaults(func=handler))을 그대로 흉내 낸다.
+"""
+import argparse
+import importlib.util
+import pathlib
+import re
+import subprocess
+import sys
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+PLUGIN = ROOT / "adapters" / "hermes" / "plugin" / "routing-guard"
+
+
+def load_plugin():
+    spec = importlib.util.spec_from_file_location(
+        "routing_guard_cli_plugin", PLUGIN / "__init__.py", submodule_search_locations=[str(PLUGIN)])
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["routing_guard_cli_plugin"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class Ctx:
+    def __init__(self, with_cli=True):
+        self.hooks, self.cli = {}, {}
+        if with_cli:
+            self.register_cli_command = lambda **kw: self.cli.__setitem__(kw["name"], kw)
+
+    def get_config(self, key, default=None):
+        return default
+
+    def register_hook(self, name, fn):
+        self.hooks[name] = fn
+
+
+PLUGIN_MODULE = load_plugin()
+CLI = importlib.import_module("routing_guard_cli_plugin.cli")
+
+
+def hermes_parser():
+    ctx = Ctx()
+    PLUGIN_MODULE.register(ctx)
+    info = ctx.cli["routing-kit"]
+    top = argparse.ArgumentParser(prog="hermes")
+    subs = top.add_subparsers(dest="command")
+    p = subs.add_parser(info["name"], help=info["help"], description=info["description"])
+    info["setup_fn"](p)
+    p.set_defaults(func=info["handler_fn"])
+    return top
+
+
+class Registration(unittest.TestCase):
+    def test_registers_hook_and_cli_command(self):
+        ctx = Ctx()
+        PLUGIN_MODULE.register(ctx)
+        self.assertIn("pre_tool_call", ctx.hooks)
+        self.assertEqual(list(ctx.cli), ["routing-kit"])
+
+    def test_guard_still_loads_on_a_hermes_without_cli_commands(self):
+        ctx = Ctx(with_cli=False)
+        PLUGIN_MODULE.register(ctx)
+        self.assertIn("pre_tool_call", ctx.hooks)
+
+
+class Parsing(unittest.TestCase):
+    def parse(self, *argv):
+        return hermes_parser().parse_args(list(argv))
+
+    def test_script_options_pass_through_untouched(self):
+        a = self.parse("routing-kit", "apply", "--apply", "--restart")
+        self.assertEqual((a.routing_kit_command, a.rest), ("apply", ["--apply", "--restart"]))
+
+    def test_help_goes_to_the_script_not_argparse(self):
+        a = self.parse("routing-kit", "check-latest", "--help")
+        self.assertEqual(a.rest, ["--help"])
+
+    def test_no_arguments_is_a_dry_run(self):
+        self.assertEqual(self.parse("routing-kit", "apply").rest, [])
+
+    def test_doctor_takes_no_passthrough(self):
+        self.assertEqual(self.parse("routing-kit", "doctor").routing_kit_command, "doctor")
+
+
+class Dispatch(unittest.TestCase):
+    def test_each_command_runs_its_kit_script_with_this_python(self):
+        for name, (rel, _) in CLI.COMMANDS.items():
+            argv = CLI.build_argv(name, ["--x"], None)
+            self.assertEqual(argv[:3], [sys.executable, str(CLI.KIT / rel), "--x"], name)
+            self.assertTrue((CLI.KIT / rel).is_file(), f"{rel} 사본 없음: sync_plugin.py 실행")
+
+    def test_validate_defaults_to_the_current_hermes_home(self):
+        self.assertEqual(CLI.build_argv("validate", [], "/h")[-2:], ["--hermes-home", "/h"])
+        self.assertNotIn("/h", CLI.build_argv("validate", ["--hermes-home", "/other"], "/h"))
+        self.assertNotIn("/h", CLI.build_argv("validate", ["--hermes-home=/other"], "/h"))
+
+    def test_child_sees_the_same_profile_and_utf8(self):
+        env = CLI.child_env("/h")
+        self.assertEqual((env["HERMES_HOME"], env["PYTHONUTF8"]), ("/h", "1"))
+
+    def test_missing_dependencies_stop_before_running(self):
+        a = hermes_parser().parse_args(["routing-kit", "apply"])
+        with mock.patch.object(CLI, "missing_dependencies", return_value=["orjson"]), \
+                mock.patch.object(CLI.subprocess, "run") as run:
+            self.assertEqual(a.func(a), 1)
+        run.assert_not_called()
+
+    def test_exit_code_of_the_script_is_returned(self):
+        a = hermes_parser().parse_args(["routing-kit", "apply", "--bogus"])
+        with mock.patch.object(CLI, "missing_dependencies", return_value=[]), \
+                mock.patch.object(CLI.subprocess, "run", return_value=subprocess.CompletedProcess([], 2)) as run:
+            self.assertEqual(a.func(a), 2)
+        self.assertEqual(run.call_args.args[0][2:], ["--bogus"])
+
+
+class Manifest(unittest.TestCase):
+    def test_declared_dependencies_match_requirements_txt(self):
+        reqs = [ln.strip() for ln in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+                if ln.strip() and not ln.startswith("#")]
+        manifest = (PLUGIN / "plugin.yaml").read_text(encoding="utf-8")
+        declared = re.findall(r'^\s+- "([^"]+)"\s*$', manifest.split("python_dependencies:", 1)[1], re.M)
+        self.assertEqual(declared, reqs)
+        self.assertEqual(sorted(CLI.REQUIRED), sorted(re.split(r"[<>=!]", r, 1)[0] for r in reqs))
+
+
+if __name__ == "__main__":
+    unittest.main()

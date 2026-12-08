@@ -45,9 +45,28 @@ tools/                        저장소 검사 스크립트
 
 ## 사용
 
-Python 3.13과 3.14 에서 검증했습니다(테스트는 리눅스 3.13.16, 3.14.10에서 통과, `apply_model_map.py --apply`는 Windows의 Hermes 전용 파이썬 3.14.9 로 실제 적용을 확인). 실행에는 `orjson`, `httpx`, `pydantic`, `typer`가 필요합니다. 명령줄 스크립트는 모두 typer로 만들었고, 값 검사(상호 배타, 의존 관계, 범위, 파일 존재)는 `core/cliutil.py`의 pydantic 모델이 맡습니다. 판정기(`core/eligibility`)와 Hermes 안에서 실행되는 플러그인은 표준 라이브러리만 쓰므로 Hermes에는 추가 설치가 필요 없습니다.
+Python 3.13과 3.14 에서 검증했습니다(테스트는 리눅스 3.13.16, 3.14.10에서 통과, `apply_model_map.py --apply`는 Windows의 Hermes 전용 파이썬 3.14.9 로 실제 적용을 확인). 실행에는 `orjson`, `httpx`, `pydantic`, `typer`가 필요합니다. 명령줄 스크립트는 모두 typer로 만들었고, 값 검사(상호 배타, 의존 관계, 범위, 파일 존재)는 `core/cliutil.py`의 pydantic 모델이 맡습니다. 판정기(`core/eligibility`)와 Hermes 안에서 실행되는 가드 훅은 표준 라이브러리만 씁니다. `hermes routing-kit` 명령에 필요한 패키지는 플러그인을 설치할 때 Hermes 가 동의를 받아 준비합니다.
 
-Windows 에서 Hermes 와 같은 파이썬으로 쓰려면 Hermes 전용 기본 파이썬으로 저장소 밖에 가상환경을 만드십시오. Hermes 자체 환경에는 `orjson`, `typer` 가 없고 `pydantic` 이 하한보다 낮아서 그 환경을 직접 쓰거나 패키지를 설치하면 안 됩니다.
+### Hermes 에서 쓰기 (권장): 플러그인 설치 후 `hermes routing-kit`
+
+`routing-guard` 플러그인을 설치하면 가드와 함께 `hermes routing-kit` 명령이 생깁니다. 설치할 때 Hermes 가 의존성(`orjson`, `httpx`, `pydantic`, `typer`) 준비 여부를 묻습니다. `y` 로 답하면 Hermes 의 패키지 관리자가 자기 환경에 맞춰 설치하므로 별도 가상환경이 필요 없습니다.
+
+```powershell
+hermes plugins install bytecakelake/subagent-routing-kit#adapters/hermes/plugin/routing-guard
+hermes plugins enable routing-guard        # 설치 때 의존성 질문에 y 로 답하십시오
+hermes routing-kit doctor                  # 의존성과 스크립트 사본 확인
+hermes routing-kit apply                   # 드라이런: 아무것도 쓰지 않음
+hermes routing-kit apply --apply           # 백업 → config set → read-back
+hermes routing-kit check-latest            # 새 모델 버전 점검
+hermes routing-kit validate                # 설치된 Hermes 가 제안을 의도대로 읽는지
+hermes gateway restart -y                  # 적용한 모델맵과 가드를 새 세션에 반영
+```
+
+하위 명령 뒤의 인자는 저장소 스크립트에 그대로 넘어갑니다(`hermes routing-kit apply --help`). 다른 프로필은 `hermes -p <프로필> routing-kit apply --apply` 처럼 Hermes 의 `-p` 를 쓰면 스크립트와 그 안의 `hermes config set` 이 같은 프로필을 봅니다. 저장소에 새 모델맵이 올라오면 `hermes plugins update routing-guard` 로 받은 뒤 다시 `apply --apply` 하면 됩니다.
+
+### 저장소에서 직접 쓰기 (개발용)
+
+Windows 에서 저장소 스크립트를 직접 돌리려면 Hermes 전용 기본 파이썬으로 저장소 밖에 가상환경을 만드십시오. Hermes 실행 환경에 직접 `pip install` 하지 마십시오(위의 플러그인 설치는 Hermes 가 관리하므로 괜찮습니다).
 
 ```powershell
 $hpy = (Get-ChildItem "$env:LOCALAPPDATA\hermes\tools\python-3.14.9*\python.exe").FullName
@@ -146,13 +165,13 @@ d.status, d.eligible, d.rejected   # 상태, 통과 경로, 경로별 거부 사
 
 ## 런타임 판정기 (routing-guard)
 
-`core/eligibility` 판정기를 Hermes 실행 경로에 연결한 플러그인입니다. `delegate_task` 의 `pre_tool_call` 훅에서 호출을 가로채, 선택된 `model_map` 경로가 하드 규칙(등록 여부·추론 강도·속도·무료→유료 폴백·모달리티·도구·컨텍스트)을 통과하는지 확인하고 위반이면 `{"action": "block"}` 으로 실행을 막습니다. 차단 메시지에는 위반 코드와 대안 경로가 함께 나갑니다.
+`core/eligibility` 판정기를 Hermes 실행 경로에 연결한 플러그인입니다. 같은 플러그인이 `hermes routing-kit` 명령도 제공합니다(위 "Hermes 에서 쓰기"). `delegate_task` 의 `pre_tool_call` 훅에서 호출을 가로채, 선택된 `model_map` 경로가 하드 규칙(등록 여부·추론 강도·속도·무료→유료 폴백·모달리티·도구·컨텍스트)을 통과하는지 확인하고 위반이면 `{"action": "block"}` 으로 실행을 막습니다. 차단 메시지에는 위반 코드와 대안 경로가 함께 나갑니다.
 
 ```bash
 python adapters/hermes/sync_plugin.py --check   # 플러그인의 판정기·능력 사본이 core 와 같은지
 ```
 
-설치·설정·한계는 `adapters/hermes/plugin/routing-guard/README.md` 에 있습니다. 요약하면 플러그인 폴더를 `%LOCALAPPDATA%\hermes\plugins\` 로 복사하고 `plugins.enabled` 에 `routing-guard` 를 추가한 뒤 게이트웨이를 재시작합니다. 입력 토큰 수·승인 필요 여부·쓰기 범위는 `delegate_task` 인자에 없어 런타임에서 강제되지 않습니다.
+설치·설정·한계는 `adapters/hermes/plugin/routing-guard/README.md` 에 있습니다. 플러그인의 `_kit/` 은 명령이 실행하는 저장소 스크립트의 사본이며 `sync_plugin.py` 가 원본과 맞춥니다(`--check` 로 검사). 입력 토큰 수·승인 필요 여부·쓰기 범위는 `delegate_task` 인자에 없어 런타임에서 강제되지 않습니다.
 
 ## 핵심 원칙
 
