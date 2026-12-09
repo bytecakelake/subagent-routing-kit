@@ -188,7 +188,7 @@ python adapters/hermes/sync_plugin.py --check   # 플러그인의 판정기·능
 - `core/spec/variant-specs.json`이 변형의 **원본**입니다(역할·금지 조건·가격은 손으로 관리). 이전에 이 파일을 생성하던 `build_variants.py`와 계획 문서 자동 생성은 제거했습니다(git 이력에 남아 있음). `docs/openrouter-subagent-rebuild-plan.md`는 이제 수동 관리 문서이고 일부 수치는 작성 시점 기준입니다.
 - 변형 명세의 가격(`input_per_million` 등)은 OpenRouter 채널에만 있고 2026-10-30 값이며 자동으로 갱신되지 않습니다. 구독 채널 경로는 토큰 단가 대신 플랜 한도를 쓰며, 한도에 걸리면 종량제 경로로 옮기지 않고 초기화를 기다립니다.
 - 플랜 한도가 실제로 어떻게 차감되는지(경로별 소모량, Claude 1M 창의 크레딧 여부)는 공급사가 공개하지 않거나 계정마다 다릅니다. 실호출 뒤 각 서비스의 사용량 화면으로 확인해야 합니다.
-- 구독 간 대체는 Hermes 의 `fallback_providers` 로 동작합니다. 대체 항목에는 공급자와 모델만 들어가고 추론 강도는 원래 경로의 값을 씁니다. 대체 모델의 컨텍스트가 더 작을 수 있습니다(예: Sonnet 1M → Sol 500K).
+- 구독 간 대체는 기본으로 꺼져 있고 `configure --fallback` 으로 켤 때만 들어갑니다(꺼져 있으면 경로마다 `fallback_providers: []` 를 써서 상위 설정의 대체도 물려받지 않습니다). 켜면 Hermes 의 `fallback_providers` 로 동작합니다. 대체 항목에는 공급자와 모델만 들어가고 추론 강도는 원래 경로의 값을 씁니다. 대체 모델의 컨텍스트가 더 작을 수 있습니다(예: Sonnet 1M → Sol 500K).
 - `check_latest.py` 의 Claude 비교는 OpenRouter 의 `anthropic/claude-*` 목록을 빌려 씁니다. Claude 플랜에서 그 모델이 실제로 열렸는지는 플러그인 목록으로 따로 확인해야 합니다.
 - `core/spec/`의 가격과 지원 옵션은 수집 시점의 값입니다. 사용 전에 다시 확인하십시오.
 - 설치된 `advanced-delegation` 플러그인의 `model_map`은 provider, model, base_url, api_key, api_mode, reasoning_effort, service_tier, fallback_providers만 전달합니다. 그 밖의 라우터 옵션은 서브에이전트 경로에서 쓸 수 없다고 가정합니다.

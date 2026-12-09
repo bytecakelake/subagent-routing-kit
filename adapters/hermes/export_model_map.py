@@ -7,6 +7,9 @@
 \b
 python adapters/hermes/export_model_map.py            # model-map-proposal.json 을 다시 만든다
 python adapters/hermes/export_model_map.py --check    # 파일을 건드리지 않고 최신인지만 검사한다
+
+기본 제안에는 구독 간 대체(fallback_providers)를 넣지 않는다. 명세의 fallback_routes 는 후보일 뿐이고,
+사용자가 configure --fallback 으로 켤 때만 쓴다.
 """
 import pathlib
 import sys
@@ -62,6 +65,11 @@ def build_options(specs):
                  reasoning_effort=s["reasoning_effort"], service_tier=s["service_tier"],
                  fallback_providers=fallback_entries(s, by_name))
             for s in specs]
+
+
+def without_fallbacks(specs):
+    """대체를 뺀 명세. 대체는 사용자가 configure --fallback 으로 켤 때만 넣으므로 기본 제안에는 없다."""
+    return [{k: v for k, v in s.items() if k != "fallback_routes"} for s in specs]
 
 
 def specs_for_options(options, all_specs):
@@ -149,7 +157,7 @@ def main(
 ):
     a = cliutil.parse_args(Args, specs=specs, out=out, default=default, check=check)
     spec_list = jsonio.load_path(a.specs)
-    text = render(spec_list, a.default)
+    text = render(without_fallbacks(spec_list), a.default)
     if a.check:
         have = a.out.read_text(encoding="utf-8") if a.out.exists() else None
         if have != text:

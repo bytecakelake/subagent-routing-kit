@@ -7,8 +7,8 @@ description: Use when setting up a user's subagent model map. Interview, configu
 
 Builds the user's own subagent model map (`delegation.backends.model_map`) from the kit's candidate
 routes, based on the subscriptions and plans they actually have. The kit ships every candidate; the
-`hermes routing-kit configure` command keeps only the routes the user can use and wires cross-plan
-fallbacks between them.
+`hermes routing-kit configure` command keeps only the routes the user can use, and wires cross-plan
+fallbacks between them only when the user asks for it.
 
 ## 1. Gather the facts (one question round)
 
@@ -19,7 +19,8 @@ Ask everything in one form, and recommend a default for each question:
   $22 = a $20 plan + 10% VAT).
 - **Metered routes**: whether to keep the OpenRouter routes the plans cannot replace (audio input, Gemini
   visual reasoning, free experiments). Default: keep them.
-- **Fallback**: whether a route should move to the other subscription when its plan hits a limit. Default: yes.
+- **Fallback**: whether a route should move to the other subscription when its plan hits a limit. Default: no.
+  Never turn it on without the user's explicit yes: a fallback switches models silently.
 - Routes to exclude and the default route. Usually none, and the default `M-Haiku-Balanced`.
 
 Then check what each plan needs to work:
@@ -42,7 +43,7 @@ reason. Then run it without `--show` to save. The command saves `profile.json` a
 the saved profile for anything not given, so after a kit update a bare `hermes routing-kit configure`
 rebuilds the map with the same choices.
 
-Options: `--no-metered`, `--no-fallback`, `--exclude <route>` (repeatable), `--default <route>`.
+Options: `--no-metered`, `--fallback` (off by default; `--no-fallback` turns a saved yes back off), `--exclude <route>` (repeatable), `--default <route>`.
 `--chatgpt-plan none` drops a subscription.
 
 ## 3. Apply

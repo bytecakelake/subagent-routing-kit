@@ -7,12 +7,7 @@
       "model": "gpt-6.2-sol",
       "reasoning_effort": "medium",
       "service_tier": "normal",
-      "fallback_providers": [
-        {
-          "provider": "claude-subscription-directsdk-experimental",
-          "model": "claude-sonnet-5-5"
-        }
-      ]
+      "fallback_providers": []
     },
     {
       "name": "F-Astra-Deep",
@@ -21,12 +16,7 @@
       "model": "gpt-6.2-astra",
       "reasoning_effort": "high",
       "service_tier": "normal",
-      "fallback_providers": [
-        {
-          "provider": "claude-subscription-directsdk-experimental",
-          "model": "claude-opus-5-5"
-        }
-      ]
+      "fallback_providers": []
     },
     {
       "name": "F-Sonnet-Code",
@@ -35,12 +25,7 @@
       "model": "claude-sonnet-5-5",
       "reasoning_effort": "medium",
       "service_tier": "normal",
-      "fallback_providers": [
-        {
-          "provider": "openai-codex",
-          "model": "gpt-6.2-sol"
-        }
-      ]
+      "fallback_providers": []
     },
     {
       "name": "F-Sonnet-Debug",
@@ -49,12 +34,7 @@
       "model": "claude-sonnet-5-5",
       "reasoning_effort": "high",
       "service_tier": "normal",
-      "fallback_providers": [
-        {
-          "provider": "openai-codex",
-          "model": "gpt-6.2-sol"
-        }
-      ]
+      "fallback_providers": []
     },
     {
       "name": "F-Opus-Deep",
@@ -63,12 +43,7 @@
       "model": "claude-opus-5-5",
       "reasoning_effort": "high",
       "service_tier": "normal",
-      "fallback_providers": [
-        {
-          "provider": "openai-codex",
-          "model": "gpt-6.2-astra"
-        }
-      ]
+      "fallback_providers": []
     },
     {
       "name": "M-Terra-Quick",
@@ -77,12 +52,7 @@
       "model": "gpt-6.1-terra",
       "reasoning_effort": "low",
       "service_tier": "normal",
-      "fallback_providers": [
-        {
-          "provider": "claude-subscription-directsdk-experimental",
-          "model": "claude-haiku-5-5"
-        }
-      ]
+      "fallback_providers": []
     },
     {
       "name": "M-Terra-Balanced",
@@ -91,12 +61,7 @@
       "model": "gpt-6.1-terra",
       "reasoning_effort": "medium",
       "service_tier": "normal",
-      "fallback_providers": [
-        {
-          "provider": "claude-subscription-directsdk-experimental",
-          "model": "claude-haiku-5-5"
-        }
-      ]
+      "fallback_providers": []
     },
     {
       "name": "M-Terra-Deep",
@@ -105,12 +70,7 @@
       "model": "gpt-6.1-terra",
       "reasoning_effort": "high",
       "service_tier": "normal",
-      "fallback_providers": [
-        {
-          "provider": "claude-subscription-directsdk-experimental",
-          "model": "claude-haiku-5-5"
-        }
-      ]
+      "fallback_providers": []
     },
     {
       "name": "M-Haiku-Quick",
@@ -119,12 +79,7 @@
       "model": "claude-haiku-5-5",
       "reasoning_effort": "low",
       "service_tier": "normal",
-      "fallback_providers": [
-        {
-          "provider": "openai-codex",
-          "model": "gpt-6.1-terra"
-        }
-      ]
+      "fallback_providers": []
     },
     {
       "name": "M-Haiku-Balanced",
@@ -133,12 +88,7 @@
       "model": "claude-haiku-5-5",
       "reasoning_effort": "medium",
       "service_tier": "normal",
-      "fallback_providers": [
-        {
-          "provider": "openai-codex",
-          "model": "gpt-6.1-terra"
-        }
-      ]
+      "fallback_providers": []
     },
     {
       "name": "L-Luna-Extract",
@@ -147,12 +97,7 @@
       "model": "gpt-6-luna",
       "reasoning_effort": "low",
       "service_tier": "normal",
-      "fallback_providers": [
-        {
-          "provider": "claude-subscription-directsdk-experimental",
-          "model": "claude-haiku-5-5"
-        }
-      ]
+      "fallback_providers": []
     },
     {
       "name": "Free-Nemotron-Visual",

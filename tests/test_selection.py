@@ -54,6 +54,11 @@ class Select(unittest.TestCase):
         chosen, _, _ = select(SPECS, CAPS, dict(BOTH, fallback=False))
         self.assertFalse([s for s in chosen if s.get("fallback_routes")])
 
+    def test_fallback_is_off_unless_asked_for(self):
+        profile = {k: v for k, v in BOTH.items() if k != "fallback"}
+        chosen, _, _ = select(SPECS, CAPS, profile)
+        self.assertFalse([s for s in chosen if s.get("fallback_routes")])
+
     def test_unavailable_default_is_an_error(self):
         with self.assertRaises(ValueError):
             select(SPECS, CAPS, dict(BOTH, claude=None, default="M-Haiku-Balanced"))

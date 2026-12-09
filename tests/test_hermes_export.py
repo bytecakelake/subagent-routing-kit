@@ -10,7 +10,12 @@ SPECS = json.loads(E.SPECS.read_text(encoding="utf-8"))
 
 class Export(unittest.TestCase):
     def test_committed_proposal_matches_the_specs_byte_for_byte(self):
-        self.assertEqual(E.OUT.read_text(encoding="utf-8"), E.render(SPECS))
+        self.assertEqual(E.OUT.read_text(encoding="utf-8"), E.render(E.without_fallbacks(SPECS)))
+
+    def test_committed_proposal_sets_no_fallback(self):
+        # 사용자가 켜지 않은 대체가 기본 제안으로 들어가면 안 된다. 빈 리스트는 상속도 막는다.
+        options = json.loads(E.OUT.read_text(encoding="utf-8"))["options"]
+        self.assertEqual([o["fallback_providers"] for o in options], [[] for _ in options])
 
     def test_one_option_per_spec_in_order_with_only_allowed_keys(self):
         options = E.build_options(SPECS)

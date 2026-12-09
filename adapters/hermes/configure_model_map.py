@@ -36,7 +36,7 @@ class Args(cliutil.Args):
 
 def merged_profile(saved, **given):
     """저장된 설정 위에 이번에 준 값만 덮어쓴다. 플랜 'none' 은 그 구독을 쓰지 않는다는 뜻이다."""
-    profile = {"chatgpt": None, "claude": None, "metered": True, "fallback": True, "exclude": [], "default": None}
+    profile = {"chatgpt": None, "claude": None, "metered": True, "fallback": False, "exclude": [], "default": None}
     profile.update({k: v for k, v in (saved or {}).items() if k in profile})
     for key, value in given.items():
         if value is None:
@@ -67,7 +67,7 @@ def main(
     chatgpt_plan: Annotated[Optional[str], typer.Option(help="ChatGPT 플랜(plus, pro, go, team ... 또는 none)")] = None,
     claude_plan: Annotated[Optional[str], typer.Option(help="Claude 플랜(pro, max, ultra 또는 none)")] = None,
     metered: Annotated[Optional[bool], typer.Option("--metered/--no-metered", help="OpenRouter 종량제 경로를 쓸지")] = None,
-    fallback: Annotated[Optional[bool], typer.Option("--fallback/--no-fallback", help="한쪽 구독이 막히면 다른 구독으로 넘어갈지")] = None,
+    fallback: Annotated[Optional[bool], typer.Option("--fallback/--no-fallback", help="한쪽 구독이 막히면 다른 구독으로 넘어갈지(기본: 끔)")] = None,
     exclude: Annotated[Optional[list[str]], typer.Option(help="뺄 경로 이름(반복 가능). 주면 저장된 목록을 바꾼다")] = None,
     default: Annotated[Optional[str], typer.Option(help="기본 경로 이름")] = None,
     show: Annotated[bool, typer.Option("--show", help="파일을 쓰지 않고 결과만 출력")] = False,

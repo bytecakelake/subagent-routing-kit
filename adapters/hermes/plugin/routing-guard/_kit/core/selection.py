@@ -1,7 +1,7 @@
 """사용자 맞춤 경로 선택과 대체(폴백) 검사. 표준 라이브러리만 쓴다.
 
 명세(variant-specs.json)는 후보 전체다. 사용자가 가진 구독과 플랜, 종량제 허용 여부에 따라 쓸 수 있는
-경로만 골라 낸다. 구독 경로의 대체는 다른 구독의 경로만 가리킨다. 같은 구독 안에서 바꾸면 한도를
+경로만 골라 낸다. 대체는 사용자가 켤 때만 둔다(기본은 끔). 구독 경로의 대체는 다른 구독의 경로만 가리킨다. 같은 구독 안에서 바꾸면 한도를
 나누어 쓰므로 소용이 없고, 종량제로 넘어가면 구독만 쓰려는 뜻과 어긋난다.
 """
 from __future__ import annotations
@@ -70,7 +70,7 @@ def select(specs: Iterable[Mapping], caps: Mapping, profile: Mapping):
             chosen.append(dict(s))
     names = {s["name"] for s in chosen}
     for s in chosen:
-        kept = [t for t in s.get("fallback_routes") or () if t in names] if profile.get("fallback", True) else []
+        kept = [t for t in s.get("fallback_routes") or () if t in names] if profile.get("fallback", False) else []
         if kept:
             s["fallback_routes"] = kept
         else:
