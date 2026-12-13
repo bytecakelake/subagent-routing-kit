@@ -1,0 +1,34 @@
+#!/bin/sh
+# Blocks a commit when a committed copy (plugin _kit, skill, Claude Code, Codex) has drifted from core/.
+# It checks the STAGED tree (exported to a temp dir), so unstaged edits neither hide nor cause a failure.
+# Enable once per clone: git config core.hooksPath .githooks
+# Needs an interpreter with requirements.txt installed: set PYTHON (one word; on Windows a venv's python.exe works)
+# or the hook tries python3, python, then py. Skip in an emergency: git commit --no-verify (CI runs the same checks).
+top=$(git rev-parse --show-toplevel) || exit 1
+cd "$top" || exit 1
+
+PY="$PYTHON"
+if [ -z "$PY" ]; then
+  for c in python3 python py; do
+    if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
+  done
+fi
+[ -n "$PY" ] || { echo "pre-commit: no Python interpreter found; set PYTHON." >&2; exit 1; }
+
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+git checkout-index -a --prefix="$tmp/" || exit 1
+
+fail=0
+run() {
+  if ! out=$(cd "$tmp" && "$PY" "$@" 2>&1); then
+    echo "pre-commit: '$*' failed in the staged tree. A copy may have drifted (fix: run the sync script without --check and stage the result), or the script could not run:" >&2
+    printf '%s\n' "$out" | tail -n 30 >&2
+    fail=1
+  fi
+}
+for s in hermes/sync_skill hermes/sync_plugin claude-code/sync_plugin codex/sync_plugin; do
+  run "adapters/$s.py" --check
+done
+run tools/check_core_neutral.py
+exit $fail

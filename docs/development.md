@@ -34,7 +34,7 @@ When running the scripts directly on Windows alongside Hermes, create a virtual 
 $hpy = (Get-ChildItem "$env:LOCALAPPDATA\hermes\tools\python-3.14.9*\python.exe").FullName
 & $hpy -m venv "$env:LOCALAPPDATA\rk-venv"
 $py = "$env:LOCALAPPDATA\rk-venv\Scripts\python.exe"
-& $py -m pip install -r requirements.txt
+& $py -m pip install -r requirements-dev.txt   # includes PyYAML, which routing_kit.py needs outside Hermes
 ```
 
 ## Scripts
@@ -79,11 +79,18 @@ python adapters/hermes/sync_plugin.py --check
 
 ```bash
 python -m unittest discover -s tests -t .      # unit tests (pytest not required). If jsonschema is installed, also checks that the contract validator agrees with the schema
-python -m pyflakes core adapters tools tests bench
+python -m flake8 --select=F core adapters tools tests bench   # pyflakes ignores the noqa on package re-exports
 python tools/check_core_neutral.py             # checks that core/ has no agent-specific dependent terms
 ```
 
 The plugin path (guard hook) must work without external packages, so it must also pass under standard Python: `python3 -m unittest tests.test_eligibility_rules tests.test_routing_guard tests.test_routing_guard_plugin tests.test_routing_guard_cli`.
+
+### Keeping copies in sync (git hook and CI)
+
+`core/` is the source of truth. The plugin's `_kit/`, the skill copy and the Claude Code and Codex plugin copies are committed copies, refreshed by the four `sync_*.py` scripts (`adapters/hermes/sync_skill.py`, `adapters/hermes/sync_plugin.py`, `adapters/claude-code/sync_plugin.py`, `adapters/codex/sync_plugin.py`). Drift is blocked in two places:
+
+- **Local:** enable the pre-commit hook once per clone with `git config core.hooksPath .githooks`. It runs every `--check` plus `tools/check_core_neutral.py` and refuses the commit on drift. The hook uses `$PYTHON`, else `python3`, `python` or `py`; the interpreter needs `requirements.txt` installed, otherwise the failing script's error is printed. It checks the staged tree (exported with `git checkout-index` to a temp directory), so unstaged edits neither hide nor cause a failure. CI runs the same checks and is the gate once the four checks are required in branch protection. `git commit --no-verify` skips it.
+- **Remote:** `.github/workflows/ci.yml` runs on every push to `main` and every pull request: a stdlib-only job (neutrality check and plugin-path tests), a `sync-check` job (all four `--check` commands) and a test job on Python 3.13 and 3.14 (unit tests and `flake8 --select=F`, which honors the `noqa` on package re-exports where pyflakes does not). Mark `stdlib-only`, `sync-check`, `test (3.13)` and `test (3.14)` as required status checks in the branch protection rules so a drifted copy cannot be merged.
 
 ## Hard-rule checker API
 

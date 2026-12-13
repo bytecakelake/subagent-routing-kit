@@ -2,3 +2,7 @@
 -r requirements.txt
 # Reference implementation that independently confirms the contract validator (pydantic) and the JSON Schema file agree. Without it, that test is skipped.
 jsonschema>=4.26,<5
+# Reads config.yaml when the scripts run outside Hermes (dev venv, CI). Inside Hermes the host's own YAML loader (hermes_yaml) is used, so the plugin does not declare it.
+pyyaml>=6,<7
+# Lint (F rules honor `# noqa`, unlike pyflakes). Used by CI.
+flake8>=7,<8
