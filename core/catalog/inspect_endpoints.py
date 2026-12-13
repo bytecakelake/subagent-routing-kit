@@ -8,7 +8,7 @@
 예:
 
 \b
-python core/catalog/inspect_endpoints.py --from-specs core/spec/variant-specs.json --out endpoints.json
+python core/catalog/inspect_endpoints.py --from-routes routes.json --out endpoints.json
 python core/catalog/inspect_endpoints.py --ids openai/gpt-6-luna --ids nvidia/nemotron-3.5-super-vl:free --out endpoints.json
 """
 import concurrent.futures
@@ -29,13 +29,12 @@ from core.catalog import _http  # noqa: E402
 BASE = "https://openrouter.ai/api/v1/models/"
 
 
-def ids_from_specs(path):
-    """명세의 OpenRouter 채널 모델을 중복 없이. 구독 채널 모델은 OpenRouter 엔드포인트가 아니라 건너뛴다."""
-    specs = jsonio.load_path(path)
+def ids_from_routes(path):
+    """경로 레코드 목록의 OpenRouter 채널 모델을 중복 없이. 구독 채널 모델은 OpenRouter 엔드포인트가 아니라 건너뛴다."""
     seen = []
-    for s in specs:
-        if s.get("channel", "openrouter") == "openrouter" and s["model"] not in seen:
-            seen.append(s["model"])
+    for r in jsonio.load_path(path):
+        if r.get("channel") == "openrouter" and r["model"] not in seen:
+            seen.append(r["model"])
     return seen
 
 
@@ -50,15 +49,15 @@ def fetch(client, model_id):
 
 class Args(cliutil.Args):
     ids: Optional[list[Annotated[str, Field(pattern=r"^\S+$")]]] = None
-    from_specs: Optional[FilePath] = None
+    from_routes: Optional[FilePath] = None
     out: pathlib.Path
     timeout: int = Field(gt=0)
     workers: int = Field(gt=0)
 
     @model_validator(mode="after")
     def _exactly_one_source(self):
-        if bool(self.ids) == bool(self.from_specs):
-            raise ValueError("--ids 와 --from-specs 중 정확히 하나가 필요합니다")
+        if bool(self.ids) == bool(self.from_routes):
+            raise ValueError("--ids 와 --from-routes 중 정확히 하나가 필요합니다")
         return self
 
 
@@ -69,13 +68,13 @@ app = cliutil.make_app()
 def main(
     out: Annotated[pathlib.Path, typer.Option(help="결과 JSON 저장 경로")],
     ids: Annotated[Optional[list[str]], typer.Option(help="조회할 정확한 모델 ID. 여러 개면 옵션을 반복해서 지정")] = None,
-    from_specs: Annotated[Optional[pathlib.Path], typer.Option(help="variant-specs.json 경로. 명세에 쓰인 모델을 조회")] = None,
+    from_routes: Annotated[Optional[pathlib.Path], typer.Option(help="경로 레코드 목록 JSON. 쓰인 OpenRouter 모델을 조회")] = None,
     timeout: Annotated[int, typer.Option(help="요청 제한 시간(초)")] = 40,
     workers: Annotated[int, typer.Option(help="동시 요청 수")] = 6,
 ):
-    a = cliutil.parse_args(Args, ids=ids, from_specs=from_specs, out=out, timeout=timeout, workers=workers)
+    a = cliutil.parse_args(Args, ids=ids, from_routes=from_routes, out=out, timeout=timeout, workers=workers)
 
-    targets = a.ids or ids_from_specs(a.from_specs)
+    targets = a.ids or ids_from_routes(a.from_routes)
     with _http.new_client(a.timeout) as client, concurrent.futures.ThreadPoolExecutor(max_workers=a.workers) as ex:
         results = list(ex.map(lambda m: fetch(client, m), targets))
     a.out.write_text(jsonio.dumps(results, indent=True), encoding="utf-8")

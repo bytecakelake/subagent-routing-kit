@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""변형 명세에 쓰인 모델의 능력을 채널별 원본에서 추려 판정기용 JSON 하나로 저장한다.
+"""지정한 모델의 능력을 채널별 원본에서 추려 판정기용 JSON 하나로 저장한다.
 
 판정기(core/eligibility)는 이 파일만 읽는다. 채널마다 원본이 다르다.
 
@@ -12,8 +12,8 @@ orjson 과 httpx 를 사용한다(requirements.txt).
 예:
 
 \b
-python core/catalog/build_capabilities.py --specs core/spec/variant-specs.json --out core/spec/model-capabilities.json
-python core/catalog/build_capabilities.py --models-json models.json --codex-catalog codex-models.json --specs ... --out ...
+python core/catalog/build_capabilities.py --model chatgpt-plan:gpt-6.2-sol --model claude-plan:claude-opus-5-5 --out caps.json
+python core/catalog/build_capabilities.py --routes routes.json --out caps.json   # 경로 레코드 목록(core/routes.py)의 모델 전부
 """
 import datetime
 import hashlib
@@ -29,11 +29,11 @@ sys.path.insert(0, str(ROOT))  # 스크립트로 직접 실행해도 core 를 im
 
 from core import cliutil, jsonio  # noqa: E402
 from core.catalog import _http  # noqa: E402
+from core.routes import CHANNELS, wanted_models  # noqa: E402
 
 MODELS_URL = "https://openrouter.ai/api/v1/models"
 CODEX_CATALOG_URL = "https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json"
 CLAUDE_PLAN_CAPS = ROOT / "core" / "spec" / "claude-plan-capabilities.json"
-CHANNELS = ("openrouter", "chatgpt-plan", "claude-plan")
 SCHEMA = 1
 
 
@@ -74,21 +74,25 @@ def extract_codex_caps(m):
         # 구독 한도에서 차감되며 토큰 단가 구간이 없다.
         "long_context_surcharge_tokens": None,
         "free": False,
-        # 이 모델을 쓸 수 있는 ChatGPT 플랜. 사용자 맞춤 선택(core/selection.py)이 읽는다.
+        # 이 모델을 쓸 수 있는 ChatGPT 플랜. 경로를 고를 때 사용자의 플랜과 대조한다.
         "plans": sorted(m.get("available_in_plans") or []),
     }
 
 
-def models_in_specs(path):
-    """명세에 쓰인 (채널, 모델) 쌍을 순서대로, 중복 없이 돌려준다."""
+def parse_model_args(items):
+    """'채널:모델' 문자열을 (채널, 모델) 쌍으로. 모델 ID 에 ':' 가 들어갈 수 있어 첫 ':' 에서만 나눈다."""
     out = []
-    for s in jsonio.load_path(path):
-        channel = s.get("channel")
-        if channel not in CHANNELS:
-            raise SystemExit(f"{s['name']}: 알 수 없는 채널 {channel!r}")
-        if (channel, s["model"]) not in out:
-            out.append((channel, s["model"]))
+    for item in items:
+        channel, sep, model = item.partition(":")
+        if not sep or channel not in CHANNELS or not model:
+            raise ValueError(f"{item!r}: '채널:모델' 형식이어야 함 (채널: {', '.join(CHANNELS)})")
+        if (channel, model) not in out:
+            out.append((channel, model))
     return out
+
+
+def unknown_channels(wanted):
+    return [f"{c}:{m}" for c, m in wanted if c not in CHANNELS]
 
 
 def _fetch(client, url, path):
@@ -98,9 +102,9 @@ def _fetch(client, url, path):
     return _http.get_bytes(client, url), {"url": url}
 
 
-def load_sources(wanted, models_json, codex_catalog, claude_caps, timeout):
+def load_sources(channels, models_json=None, codex_catalog=None, claude_caps=CLAUDE_PLAN_CAPS, timeout=60):
     """필요한 채널의 원본만 읽는다. {채널: (모델 사전, 출처)}"""
-    channels = {c for c, _ in wanted}
+    channels = set(channels)
     out = {}
     with _http.new_client(timeout) as client:
         if "openrouter" in channels:
@@ -122,14 +126,24 @@ EXTRACT = {"openrouter": extract_caps, "chatgpt-plan": extract_codex_caps, "clau
 
 
 def build(sources, wanted):
+    """(능력 사전, 원본 목록에 없는 '채널:모델' 목록). 없는 모델은 ID 오타이거나 그 채널에서 쓸 수 없는 모델이다."""
     missing = [f"{c}:{m}" for c, m in wanted if m not in sources[c][0]]
-    if missing:
-        raise SystemExit("원본 목록에 없는 모델: " + ", ".join(missing))
-    return {m: EXTRACT[c](sources[c][0][m]) for c, m in sorted(wanted, key=lambda x: x[1])}
+    found = [(c, m) for c, m in wanted if m in sources[c][0]]
+    return {m: EXTRACT[c](sources[c][0][m]) for c, m in sorted(found, key=lambda x: x[1])}, missing
+
+
+def collect(wanted, collected_at, **source_args):
+    """(능력 문서, 원본 목록에 없는 모델). wanted 는 알려진 채널의 (채널, 모델) 쌍만 담아야 한다."""
+    sources = load_sources({c for c, _ in wanted}, **source_args)
+    caps, missing = build(sources, wanted)
+    doc = {"schema": SCHEMA, "collected_at": collected_at,
+           "source": {c: src for c, (_, src) in sorted(sources.items())}, "models": caps}
+    return doc, missing
 
 
 class Args(cliutil.Args):
-    specs: FilePath
+    models: list[str]
+    routes: Optional[FilePath] = None
     out: pathlib.Path
     models_json: Optional[FilePath] = None
     codex_catalog: Optional[FilePath] = None
@@ -143,24 +157,36 @@ app = cliutil.make_app()
 
 @app.command(help=__doc__)
 def main(
-    specs: Annotated[pathlib.Path, typer.Option(help="variant-specs.json 경로. 명세에 쓰인 모델만 수집")],
     out: Annotated[pathlib.Path, typer.Option(help="결과 JSON 저장 경로")],
+    model: Annotated[Optional[list[str]], typer.Option(help="수집할 '채널:모델'. 반복 가능")] = None,
+    routes: Annotated[Optional[pathlib.Path], typer.Option(help="경로 레코드 목록 JSON. 쓰인 모델(대체 포함)을 모두 수집")] = None,
     models_json: Annotated[Optional[pathlib.Path], typer.Option(help="미리 받은 OpenRouter /models 응답. 없으면 공개 API에서 받는다")] = None,
     codex_catalog: Annotated[Optional[pathlib.Path], typer.Option(help="미리 받은 Codex models.json. 없으면 공개 저장소에서 받는다")] = None,
     claude_caps: Annotated[pathlib.Path, typer.Option(help="Claude 구독 모델 능력 파일", show_default="core/spec/claude-plan-capabilities.json")] = CLAUDE_PLAN_CAPS,
     collected_at: Annotated[Optional[str], typer.Option(help="수집일 YYYY-MM-DD. 기본: 오늘")] = None,
     timeout: Annotated[int, typer.Option(help="요청 제한 시간(초)")] = 60,
 ):
-    a = cliutil.parse_args(Args, specs=specs, out=out, models_json=models_json, codex_catalog=codex_catalog,
-                           claude_caps=claude_caps,
+    a = cliutil.parse_args(Args, models=model or [], routes=routes, out=out, models_json=models_json,
+                           codex_catalog=codex_catalog, claude_caps=claude_caps,
                            collected_at=collected_at or datetime.date.today().isoformat(), timeout=timeout)
-    wanted = models_in_specs(a.specs)
-    sources = load_sources(wanted, a.models_json, a.codex_catalog, a.claude_caps, a.timeout)
-    caps = build(sources, wanted)
-    doc = {"schema": SCHEMA, "collected_at": a.collected_at.isoformat(),
-           "source": {c: src for c, (_, src) in sorted(sources.items())}, "models": caps}
+    try:
+        wanted = parse_model_args(a.models)
+    except ValueError as e:
+        raise typer.BadParameter(str(e)) from None
+    if a.routes:
+        wanted += [p for p in wanted_models(jsonio.load_path(a.routes)) if p not in wanted]
+    if not wanted:
+        raise typer.BadParameter("--model 또는 --routes 가 필요합니다")
+    bad = unknown_channels(wanted)
+    if bad:
+        raise typer.BadParameter("알 수 없는 채널: " + ", ".join(bad))
+    doc, missing = collect(wanted, a.collected_at.isoformat(), models_json=a.models_json,
+                           codex_catalog=a.codex_catalog, claude_caps=a.claude_caps, timeout=a.timeout)
+    if missing:
+        print("원본 목록에 없는 모델: " + ", ".join(missing), file=sys.stderr)
+        raise typer.Exit(1)
     a.out.write_text(jsonio.dumps(doc, indent=True, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"wrote {a.out}: {len(caps)} models, collected_at={a.collected_at.isoformat()}")
+    print(f"wrote {a.out}: {len(doc['models'])} models, collected_at={doc['collected_at']}")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 name: routing-guard
 label: Routing Guard
 kind: standalone
-version: 0.2.0
+version: 0.3.0
 manifest_version: 2
 author: BCL
 license: Apache-2.0
@@ -12,9 +12,11 @@ description: >
   tier, free-to-paid fallback, modalities, tool support and context limits.
   A violation blocks the call with the reason and the eligible alternatives.
   The verdict is code, not a model recommendation. Also adds the
-  `hermes routing-kit` command (apply the model map, check for newer models,
-  validate the installed Hermes). Needs a Hermes core with the pre_tool_call
-  hook and the advanced-delegation model_map backend.
+  `hermes routing-kit` command (show, check and apply the model map, list
+  candidate models, check for newer models, validate the installed Hermes)
+  and the model-map skill, which tells an agent how to curate the map.
+  Needs a Hermes core with the pre_tool_call hook and the
+  advanced-delegation model_map backend.
 requires_hermes: ">=0.22.5"
 provides_tools: []
 provides_hooks: [pre_tool_call]

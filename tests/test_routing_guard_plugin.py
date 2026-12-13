@@ -11,7 +11,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "adapters" / "hermes" / "plugin" / "routing-guard"
-PROPOSAL = json.loads((ROOT / "adapters" / "hermes" / "model-map-proposal.json").read_text(encoding="utf-8"))
+PROPOSAL = json.loads((ROOT / "tests" / "fixtures" / "model-map.json").read_text(encoding="utf-8"))
 
 
 def load_plugin():

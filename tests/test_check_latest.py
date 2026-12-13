@@ -82,7 +82,7 @@ class Cli(unittest.TestCase):
             (d / "s.json").write_text(json.dumps(specs), encoding="utf-8")
             (d / "or.json").write_text(json.dumps({"data": [{"id": i} for i in OPENROUTER]}), encoding="utf-8")
             (d / "cx.json").write_text(json.dumps(CODEX), encoding="utf-8")
-            r = CliRunner().invoke(C.app, ["--specs", str(d / "s.json"), "--models-json", str(d / "or.json"),
+            r = CliRunner().invoke(C.app, ["--routes", str(d / "s.json"), "--models-json", str(d / "or.json"),
                                            "--codex-catalog", str(d / "cx.json"), "--json-out", str(d / "r.json")])
             report = json.loads((d / "r.json").read_text(encoding="utf-8")) if (d / "r.json").exists() else None
         return r, report

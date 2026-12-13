@@ -54,7 +54,7 @@ def section_json(models_blob):
     orjson = have("orjson")
     res = {}
     files = {p.name: p.read_bytes() for p in sorted(SPEC_DIR.glob("*.json"))}
-    for label, blob in [("spec_all_files", None), ("variant-specs.json", files["variant-specs.json"])] + (
+    for label, blob in [("spec_all_files", None), ("model-capabilities.json", files["model-capabilities.json"])] + (
         [("models_api_snapshot", models_blob)] if models_blob else []
     ):
         blobs = list(files.values()) if blob is None else [blob]
@@ -185,10 +185,9 @@ def section_runners():
 
 # ---------- 6. 네트워크 ----------
 def section_network(workers=6, rounds=3):
-    ids = []
-    for s in json.loads((SPEC_DIR / "variant-specs.json").read_text(encoding="utf-8")):
-        if s["model"] not in ids:
-            ids.append(s["model"])
+    # OpenRouter 모델 ID 는 "공급자/모델" 형식이다. 구독 채널 모델은 OpenRouter 엔드포인트가 없다.
+    models = json.loads((SPEC_DIR / "model-capabilities.json").read_text(encoding="utf-8"))["models"]
+    ids = [m for m in models if "/" in m]
     urls = ["https://openrouter.ai/api/v1/models/" + urllib.parse.quote(i, safe="/:") + "/endpoints" for i in ids]
     res = {"urls": len(urls)}
 

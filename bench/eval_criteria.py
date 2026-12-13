@@ -32,7 +32,7 @@ def eval_orjson():
     import orjson
 
     res = {"byte_identical_files": {}, "edge_cases": {}}
-    files = sorted((ROOT / "core" / "spec").glob("*.json")) + [ROOT / "adapters" / "hermes" / "model-map-proposal.json"]
+    files = sorted((ROOT / "core" / "spec").glob("*.json"))
     for p in files:
         raw = p.read_bytes()
         obj = json.loads(raw)

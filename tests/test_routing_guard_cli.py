@@ -9,7 +9,6 @@ import pathlib
 import re
 import subprocess
 import sys
-import tempfile
 import unittest
 from unittest import mock
 
@@ -62,12 +61,12 @@ class Registration(unittest.TestCase):
         self.assertIn("pre_tool_call", ctx.hooks)
         self.assertEqual(list(ctx.cli), ["routing-kit"])
 
-    def test_bundles_the_model_map_setup_skill(self):
+    def test_bundles_the_model_map_skill(self):
         ctx = Ctx()
         ctx.skills = {}
         ctx.register_skill = lambda name, path, description="": ctx.skills.__setitem__(name, (path, description))
         PLUGIN_MODULE.register(ctx)
-        path, description = ctx.skills["model-map-setup"]
+        path, description = ctx.skills["model-map"]
         self.assertTrue(pathlib.Path(path).is_file())
         self.assertTrue(description.startswith("Use when"))
         self.assertLessEqual(len(description), 90)
@@ -87,11 +86,11 @@ class Parsing(unittest.TestCase):
         self.assertEqual((a.routing_kit_command, a.rest), ("apply", ["--apply", "--restart"]))
 
     def test_help_goes_to_the_script_not_argparse(self):
-        a = self.parse("routing-kit", "check-latest", "--help")
+        a = self.parse("routing-kit", "latest", "--help")
         self.assertEqual(a.rest, ["--help"])
 
-    def test_no_arguments_is_a_dry_run(self):
-        self.assertEqual(self.parse("routing-kit", "apply").rest, [])
+    def test_no_arguments_pass_nothing(self):
+        self.assertEqual(self.parse("routing-kit", "check").rest, [])
 
     def test_doctor_takes_no_passthrough(self):
         self.assertEqual(self.parse("routing-kit", "doctor").routing_kit_command, "doctor")
@@ -99,10 +98,26 @@ class Parsing(unittest.TestCase):
 
 class Dispatch(unittest.TestCase):
     def test_each_command_runs_its_kit_script_with_this_python(self):
-        for name, (rel, _) in CLI.COMMANDS.items():
+        for name, (rel, sub, _) in CLI.COMMANDS.items():
             argv = CLI.build_argv(name, ["--x"], None)
-            self.assertEqual(argv[:3], [sys.executable, str(CLI.KIT / rel), "--x"], name)
+            self.assertEqual(argv[:2], [sys.executable, str(CLI.KIT / rel)], name)
+            self.assertEqual(argv[2:], ([sub] if sub else []) + ["--x"], name)
             self.assertTrue((CLI.KIT / rel).is_file(), f"{rel} 사본 없음: sync_plugin.py 실행")
+
+    @unittest.skipUnless(importlib.util.find_spec("typer"), "typer 없음(플러그인 경로만 검사하는 실행)")
+    def test_map_commands_reach_the_matching_routing_kit_subcommand(self):
+        from typer.main import get_command
+
+        rk = CLI.KIT / CLI.ROUTING_KIT
+        sys.path.insert(0, str(CLI.KIT))
+        try:
+            spec = importlib.util.spec_from_file_location("kit_routing_kit", rk)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        finally:
+            sys.path.remove(str(CLI.KIT))
+        subs = set(get_command(mod.app).commands)
+        self.assertEqual({sub for rel, sub, _ in CLI.COMMANDS.values() if rel == CLI.ROUTING_KIT}, subs)
 
     def test_validate_defaults_to_the_current_hermes_home(self):
         self.assertEqual(CLI.build_argv("validate", [], "/h")[-2:], ["--hermes-home", "/h"])
@@ -112,17 +127,6 @@ class Dispatch(unittest.TestCase):
     def test_child_sees_the_same_profile_and_utf8(self):
         env = CLI.child_env("/h", pathlib.Path("/d"))
         self.assertEqual((env["HERMES_HOME"], env["PYTHONUTF8"], env["ROUTING_KIT_DATA"]), ("/h", "1", str(pathlib.Path("/d"))))
-
-    def test_apply_and_validate_use_the_users_proposal_when_it_exists(self):
-        with tempfile.TemporaryDirectory() as d:
-            data = pathlib.Path(d)
-            self.assertNotIn("--proposal", CLI.build_argv("apply", [], "/h", data))
-            (data / CLI.USER_PROPOSAL).write_text("{}", encoding="utf-8")
-            for command in ("apply", "validate"):
-                argv = CLI.build_argv(command, [], "/h", data)
-                self.assertEqual(argv[argv.index("--proposal") + 1], str(data / CLI.USER_PROPOSAL), command)
-            self.assertNotIn(str(data / CLI.USER_PROPOSAL), CLI.build_argv("apply", ["--proposal", "x"], "/h", data))
-            self.assertNotIn("--proposal", CLI.build_argv("check-latest", [], "/h", data))
 
     def test_missing_dependencies_stop_before_running(self):
         a = hermes_parser().parse_args(["routing-kit", "apply"])
@@ -136,7 +140,7 @@ class Dispatch(unittest.TestCase):
         with mock.patch.object(CLI, "missing_dependencies", return_value=[]), \
                 mock.patch.object(CLI.subprocess, "run", return_value=subprocess.CompletedProcess([], 2)) as run:
             self.assertEqual(a.func(a), 2)
-        self.assertEqual(run.call_args.args[0][2:], ["--bogus"])
+        self.assertEqual(run.call_args.args[0][2:], ["apply", "--bogus"])
 
 
 class Manifest(unittest.TestCase):

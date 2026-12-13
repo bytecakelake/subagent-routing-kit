@@ -11,7 +11,7 @@ sys.path.insert(0, str(PLUGIN))
 import guard  # noqa: E402
 from guard import rules  # noqa: E402
 
-PROPOSAL = json.loads((ROOT / "adapters" / "hermes" / "model-map-proposal.json").read_text(encoding="utf-8"))
+PROPOSAL = json.loads((ROOT / "tests" / "fixtures" / "model-map.json").read_text(encoding="utf-8"))
 CAPS = rules.load_capabilities(ROOT / "core" / "spec" / "model-capabilities.json")
 DEFAULT = PROPOSAL["default"]
 
@@ -72,11 +72,11 @@ class BlockTest(unittest.TestCase):
         msg = guard.guard_call({"tasks": [{"goal": "x", "option": "L-Luna-Extract"}]}, cfg, CAPS)
         self.assertIn(rules.EFFORT_CANNOT_DISABLE, msg)
 
-    def test_unknown_model_is_blocked_and_message_points_at_sync(self):
+    def test_unknown_model_is_blocked_and_message_points_at_check(self):
         cfg = variant("M-Haiku-Quick", model="unknown/model-x")
         msg = guard.guard_call({"tasks": [{"goal": "x", "option": "M-Haiku-Quick"}]}, cfg, CAPS)
         self.assertIn(rules.UNKNOWN_MODEL, msg)
-        self.assertIn("sync_plugin.py", msg)
+        self.assertIn("hermes routing-kit check", msg)
 
     def test_unknown_model_passes_when_not_strict(self):
         cfg = variant("M-Haiku-Quick", model="unknown/model-x")

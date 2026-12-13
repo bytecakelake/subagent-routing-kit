@@ -6,7 +6,7 @@ import unittest
 from core import jsonio
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-JSON_FILES = sorted((ROOT / "core" / "spec").glob("*.json")) + [ROOT / "adapters" / "hermes" / "model-map-proposal.json"]
+JSON_FILES = sorted((ROOT / "core" / "spec").glob("*.json"))
 
 
 def walk(v):

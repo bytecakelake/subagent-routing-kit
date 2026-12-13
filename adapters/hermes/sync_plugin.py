@@ -23,15 +23,13 @@ KIT = PLUGIN / "_kit"
 # `hermes routing-kit ...` 명령이 실행하는 스크립트와 그 의존 파일. 저장소와 같은 상대 경로로 _kit/ 에 둔다.
 # 스크립트는 자기 위치에서 ROOT 를 찾으므로 _kit 이 저장소 뿌리 역할을 한다.
 KIT_FILES = (
-    "core/__init__.py", "core/cliutil.py", "core/jsonio.py", "core/selection.py",
+    "core/__init__.py", "core/cliutil.py", "core/jsonio.py", "core/routes.py",
     "core/eligibility/__init__.py", "core/eligibility/rules.py",
     "core/catalog/__init__.py", "core/catalog/_http.py", "core/catalog/build_capabilities.py",
-    "core/catalog/check_latest.py",
-    "core/spec/variant-specs.json", "core/spec/model-capabilities.json",
-    "adapters/__init__.py", "adapters/hermes/__init__.py", "adapters/hermes/export_model_map.py",
-    "adapters/hermes/apply_model_map.py", "adapters/hermes/validate_installed.py",
-    "adapters/hermes/configure_model_map.py",
-    "adapters/hermes/model-map-proposal.json",
+    "core/catalog/check_latest.py", "core/catalog/list_models.py",
+    "core/spec/model-capabilities.json", "core/spec/claude-plan-capabilities.json",
+    "adapters/__init__.py", "adapters/hermes/__init__.py", "adapters/hermes/model_map.py",
+    "adapters/hermes/apply_model_map.py", "adapters/hermes/routing_kit.py", "adapters/hermes/validate_installed.py",
 )
 # (원본, 사본) 쌍. 한 원본이 가드용 사본과 _kit 사본 두 곳으로 가므로 사전이 아니라 쌍의 목록이다
 # (사전이면 같은 원본 키가 겹쳐 가드 사본이 조용히 빠진다).

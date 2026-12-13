@@ -10,10 +10,11 @@ from unittest import mock
 
 from typer.testing import CliRunner
 
-from adapters.hermes import apply_model_map, export_model_map, sync_plugin, sync_skill, validate_installed
-from core.catalog import build_capabilities, inspect_endpoints
+from adapters.hermes import apply_model_map, routing_kit, sync_plugin, sync_skill, validate_installed
+from core.catalog import build_capabilities, inspect_endpoints, list_models
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+MAP = ROOT / "tests" / "fixtures" / "model-map.json"
 RUNNER = CliRunner()
 
 
@@ -35,7 +36,7 @@ class TempDirCase(unittest.TestCase):
 
 class Help(unittest.TestCase):
     def test_every_cli_has_help(self):
-        for mod in (build_capabilities, inspect_endpoints, apply_model_map, export_model_map,
+        for mod in (build_capabilities, inspect_endpoints, list_models, routing_kit,
                     sync_plugin, sync_skill, validate_installed):
             r = run(mod.app, "--help")
             self.assertEqual(r.exit_code, 0, mod.__name__)
@@ -53,7 +54,7 @@ class InspectEndpointsValidation(TempDirCase):
         out = str(self.tmp / "o.json")
         specs = self.write("s.json", "[]")
         none = self.call("--out", out)
-        both = self.call("--ids", "a/b", "--from-specs", str(specs), "--out", out)
+        both = self.call("--ids", "a/b", "--from-routes", str(specs), "--out", out)
         for r in (none, both):
             self.assertEqual(r.exit_code, 2, r.output)
             self.assertIn("정확히 하나", r.output)
@@ -69,9 +70,9 @@ class InspectEndpointsValidation(TempDirCase):
             self.assertEqual(r.exit_code, 2, flag)
             self.assertIn(flag, r.output)
 
-    def test_missing_specs_file_is_rejected_with_the_path(self):
+    def test_missing_routes_file_is_rejected_with_the_path(self):
         missing = self.tmp / "nope.json"
-        r = self.call("--from-specs", str(missing), "--out", str(self.tmp / "o.json"))
+        r = self.call("--from-routes", str(missing), "--out", str(self.tmp / "o.json"))
         self.assertEqual(r.exit_code, 2)
         self.assertIn(str(missing), r.output)
 
@@ -95,7 +96,7 @@ class BuildCapabilitiesCli(TempDirCase):
     def test_offline_build_writes_sorted_capabilities(self):
         specs, models = self.files()
         out = self.tmp / "caps.json"
-        r = run(build_capabilities.app, "--specs", str(specs), "--models-json", str(models), "--out", str(out),
+        r = run(build_capabilities.app, "--routes", str(specs), "--models-json", str(models), "--out", str(out),
                 "--collected-at", "2026-01-02")
         self.assertEqual(r.exit_code, 0, r.output)
         doc = json.loads(out.read_text(encoding="utf-8"))
@@ -110,12 +111,12 @@ class BuildCapabilitiesCli(TempDirCase):
 
         specs, models = self.files()
         out = self.tmp / "caps.json"
-        run(build_capabilities.app, "--specs", str(specs), "--models-json", str(models), "--out", str(out))
+        run(build_capabilities.app, "--routes", str(specs), "--models-json", str(models), "--out", str(out))
         self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["collected_at"], datetime.date.today().isoformat())
 
     def test_invalid_date_is_rejected(self):
         specs, models = self.files()
-        r = run(build_capabilities.app, "--specs", str(specs), "--models-json", str(models),
+        r = run(build_capabilities.app, "--routes", str(specs), "--models-json", str(models),
                 "--out", str(self.tmp / "o.json"), "--collected-at", "2026-13-45")
         self.assertEqual(r.exit_code, 2)
         self.assertIn("--collected-at", r.output)
@@ -123,10 +124,10 @@ class BuildCapabilitiesCli(TempDirCase):
     def test_missing_input_files_and_bad_timeout_are_rejected(self):
         specs, models = self.files()
         out = str(self.tmp / "o.json")
-        self.assertEqual(run(build_capabilities.app, "--specs", str(self.tmp / "x"), "--out", out).exit_code, 2)
-        self.assertEqual(run(build_capabilities.app, "--specs", str(specs), "--models-json", str(self.tmp / "x"),
+        self.assertEqual(run(build_capabilities.app, "--routes", str(self.tmp / "x"), "--out", out).exit_code, 2)
+        self.assertEqual(run(build_capabilities.app, "--routes", str(specs), "--models-json", str(self.tmp / "x"),
                              "--out", out).exit_code, 2)
-        r = run(build_capabilities.app, "--specs", str(specs), "--models-json", str(models), "--out", out,
+        r = run(build_capabilities.app, "--routes", str(specs), "--models-json", str(models), "--out", out,
                 "--timeout", "0")
         self.assertEqual(r.exit_code, 2)
         self.assertIn("--timeout", r.output)
@@ -134,7 +135,7 @@ class BuildCapabilitiesCli(TempDirCase):
     def test_model_missing_from_listing_fails(self):
         specs, _ = self.files()
         models = self.write("m2.json", json.dumps({"data": [{"id": "other/model"}]}))
-        r = run(build_capabilities.app, "--specs", str(specs), "--models-json", str(models), "--out", str(self.tmp / "o.json"))
+        r = run(build_capabilities.app, "--routes", str(specs), "--models-json", str(models), "--out", str(self.tmp / "o.json"))
         self.assertEqual(r.exit_code, 1)
         self.assertIn("x/y", r.output)
 
@@ -151,7 +152,7 @@ class BuildCapabilitiesCli(TempDirCase):
         claude = self.write("claude.json", json.dumps({"collected_at": "2026-01-01", "models": {
             "claude-z-9": {"context_tokens": 7}}}))
         out = self.tmp / "caps.json"
-        r = run(build_capabilities.app, "--specs", str(specs), "--models-json", str(models), "--codex-catalog",
+        r = run(build_capabilities.app, "--routes", str(specs), "--models-json", str(models), "--codex-catalog",
                 str(codex), "--claude-caps", str(claude), "--out", str(out), "--collected-at", "2026-01-02")
         self.assertEqual(r.exit_code, 0, r.output)
         doc = json.loads(out.read_text(encoding="utf-8"))
@@ -159,37 +160,24 @@ class BuildCapabilitiesCli(TempDirCase):
         self.assertEqual(doc["models"]["gpt-9-sol"]["supported_efforts"], ["low"])
         self.assertEqual(doc["models"]["claude-z-9"], {"context_tokens": 7})
 
-    def test_spec_without_channel_is_rejected(self):
+    def test_route_without_a_known_channel_is_rejected(self):
         _, models = self.files()
         specs = self.write("bare.json", json.dumps([{"name": "r1", "model": "x/y"}]))
-        r = run(build_capabilities.app, "--specs", str(specs), "--models-json", str(models), "--out", str(self.tmp / "o.json"))
-        self.assertEqual(r.exit_code, 1)
-        self.assertIn("r1", r.output)
-
-
-class ExportModelMapCli(TempDirCase):
-    def test_check_passes_on_the_repo(self):
-        r = run(export_model_map.app, "--check")
-        self.assertEqual(r.exit_code, 0, r.output)
-        self.assertIn("OK", r.output)
-
-    def test_check_reports_drift_and_does_not_write(self):
-        stale = self.write("stale.json", "{}\n")
-        r = run(export_model_map.app, "--check", "--out", str(stale))
-        self.assertEqual(r.exit_code, 1)
-        self.assertIn("DRIFT", r.output)
-        self.assertEqual(stale.read_text(encoding="utf-8"), "{}\n")
-
-    def test_writes_the_same_bytes_as_the_committed_file(self):
-        out = self.tmp / "regen.json"
-        r = run(export_model_map.app, "--out", str(out))
-        self.assertEqual(r.exit_code, 0, r.output)
-        committed = ROOT / "adapters" / "hermes" / "model-map-proposal.json"
-        self.assertEqual(out.read_bytes(), committed.read_bytes())
-
-    def test_missing_specs_is_rejected(self):
-        r = run(export_model_map.app, "--specs", str(self.tmp / "nope.json"))
+        r = run(build_capabilities.app, "--routes", str(specs), "--models-json", str(models), "--out", str(self.tmp / "o.json"))
         self.assertEqual(r.exit_code, 2)
+        self.assertIn("x/y", r.output)
+
+    def test_model_option_takes_channel_and_id(self):
+        _, models = self.files()
+        out = self.tmp / "caps.json"
+        r = run(build_capabilities.app, "--model", "openrouter:x/y", "--models-json", str(models), "--out", str(out))
+        self.assertEqual(r.exit_code, 0, r.output)
+        self.assertEqual(list(json.loads(out.read_text(encoding="utf-8"))["models"]), ["x/y"])
+        for bad in ("x/y", "nowhere:x/y", "openrouter:"):
+            self.assertEqual(run(build_capabilities.app, "--model", bad, "--out", str(out)).exit_code, 2, bad)
+
+    def test_nothing_to_collect_is_a_usage_error(self):
+        self.assertEqual(run(build_capabilities.app, "--out", str(self.tmp / "o.json")).exit_code, 2)
 
 
 class SyncCli(TempDirCase):
@@ -255,7 +243,7 @@ class ValidateInstalledCli(TempDirCase):
         with mock.patch.object(validate_installed, "run", return_value={"checks": [], "passed": 0, "count": 0}) as m:
             r = run(validate_installed.app, env={"HERMES_HOME": str(self.tmp)})
         self.assertEqual(r.exit_code, 0, r.output)
-        m.assert_called_once_with(self.tmp, validate_installed.PROPOSAL)
+        m.assert_called_once_with(self.tmp, None)
 
     def test_failed_probe_exits_nonzero_and_writes_result(self):
         result = {"checks": [{"name": "a", "passed": False}], "passed": 0, "count": 1}
@@ -267,37 +255,43 @@ class ValidateInstalledCli(TempDirCase):
         self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["count"], 1)
 
 
-class ApplyModelMapCli(unittest.TestCase):
+class ApplyCli(TempDirCase):
+    def call(self, *args):
+        return run(routing_kit.app, "apply", "--file", str(MAP), "--offline", "--data-dir", str(self.tmp),
+                   "--config", str(self.tmp / "config.yaml"), *args)
+
     def test_restart_requires_apply(self):
-        r = run(apply_model_map.app, "--restart")
+        r = self.call("--restart")
         self.assertEqual(r.exit_code, 2)
         self.assertIn("--apply", r.output)
 
     def test_restart_all_requires_restart(self):
-        r = run(apply_model_map.app, "--apply", "--restart-all")
+        r = self.call("--apply", "--restart-all")
         self.assertEqual(r.exit_code, 2)
         self.assertIn("--restart", r.output)
 
-    def test_default_run_validates_and_writes_nothing(self):
+    def test_default_run_checks_and_writes_nothing(self):
         with mock.patch.object(apply_model_map, "hermes_exe", side_effect=AssertionError("must not run")):
-            r = run(apply_model_map.app)
+            r = self.call()
         self.assertEqual(r.exit_code, 0, r.output)
-        self.assertIn("검증 통과", r.output)
+        self.assertIn("검사 통과", r.output)
         self.assertIn("아무것도 쓰지 않았습니다", r.output)
 
-    def test_print_yaml_outputs_the_block(self):
-        data = apply_model_map.load(apply_model_map.PROPOSAL)
-        r = run(apply_model_map.app, "--print-yaml")
-        self.assertEqual(r.exit_code, 0)
-        self.assertEqual(r.output, apply_model_map.yaml_block(data["options"], data["default"]))
-
     def test_short_flags_are_accepted(self):
-        r = run(apply_model_map.app, "-p", "biser", "-y")
-        self.assertEqual(r.exit_code, 0, r.output)
+        self.assertEqual(self.call("-p", "biser", "-y").exit_code, 0)
 
-    def test_missing_proposal_is_rejected(self):
-        r = run(apply_model_map.app, "--proposal", "/nonexistent/p.json")
-        self.assertEqual(r.exit_code, 2)
+    def test_file_is_required_and_must_exist(self):
+        self.assertEqual(run(routing_kit.app, "apply").exit_code, 2)
+        self.assertEqual(run(routing_kit.app, "apply", "--file", "/nonexistent/p.json").exit_code, 2)
+
+    def test_a_broken_map_is_refused(self):
+        data = json.loads(MAP.read_text(encoding="utf-8"))
+        data["default"] = "Ghost"
+        bad = self.write("bad.json", json.dumps(data))
+        r = run(routing_kit.app, "apply", "--file", str(bad), "--offline", "--data-dir", str(self.tmp),
+                "--config", str(self.tmp / "config.yaml"), "--apply")
+        self.assertEqual(r.exit_code, 1)
+        self.assertIn("Ghost", r.output)
 
 
 class ApplyModelMapApplyPath(TempDirCase):
@@ -314,7 +308,7 @@ class ApplyModelMapApplyPath(TempDirCase):
             if args[:2] == ["config", "set"]:
                 return (3, "boom") if fail_set else (0, "")
             if args[:2] == ["config", "get"]:
-                text = "model_map " + " ".join(o["name"] for o in apply_model_map.load(apply_model_map.PROPOSAL)["options"])
+                text = "model_map " + " ".join(o["name"] for o in json.loads(MAP.read_text(encoding="utf-8"))["options"])
                 return 0, (text + " M-Haiku-Balanced") if readback else ""
             if args[:2] == ["gateway", "restart"]:
                 return (4, "restart failed") if fail_restart else (0, "restarted")
@@ -328,7 +322,8 @@ class ApplyModelMapApplyPath(TempDirCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        return run(apply_model_map.app, "--apply", "--config", str(self.cfg), *flags, input="")
+        return run(routing_kit.app, "apply", "--file", str(MAP), "--offline", "--data-dir", str(self.tmp / "data"),
+                   "--apply", "--config", str(self.cfg), *flags, input="")
 
     def backups(self):
         root = self.tmp / "backups" / "config"
@@ -340,11 +335,11 @@ class ApplyModelMapApplyPath(TempDirCase):
         self.assertEqual(len(self.backups()), 1)
         self.assertEqual(self.backups()[0].read_text(encoding="utf-8"), "existing: true\n")
         self.assertEqual([c[1] for c in self.calls].count(("config", "set")), 2)
-        self.assertIn("read-back 확인", r.output)
+        self.assertIn("적용 완료", r.output)
 
     def test_backup_follows_the_hermes_layout_and_leaves_nothing_beside_config(self):
         self.assertEqual(self.apply().exit_code, 0)
-        self.assertEqual(sorted(p.name for p in self.tmp.iterdir()), ["backups", "config.yaml"])
+        self.assertEqual(sorted(p.name for p in self.tmp.iterdir() if p.name != "data"), ["backups", "config.yaml"])
 
     def test_unchanged_config_reuses_the_newest_backup(self):
         with mock.patch.object(apply_model_map.time, "strftime", return_value="20260101-000001"):

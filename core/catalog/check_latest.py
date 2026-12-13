@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""명세의 고정 모델 ID 보다 새 버전이 같은 계열에 나왔는지, 또는 고정 모델이 목록에서 사라졌는지 검사한다.
+"""경로에 고정한 모델 ID 보다 새 버전이 같은 계열에 나왔는지, 또는 고정 모델이 목록에서 사라졌는지 검사한다.
 
 공급자는 "항상 최신" 별칭을 주지 않으므로(Claude ID 는 모두 고정 스냅샷, Codex 의 latest 슬러그는 특수
-프로그램용 숨김 항목), 명세는 정확한 ID 로 고정하고 이 검사로 갱신 시점을 알아낸다. 명세는 고치지 않는다.
+프로그램용 숨김 항목), 경로는 정확한 ID 로 고정하고 이 검사로 갱신 시점을 알아낸다. 경로는 고치지 않는다.
+입력은 경로 레코드 목록(core/routes.py)이다.
 
 계열은 모델 ID 에서 버전 숫자만 뺀 나머지(앞부분과 뒷부분)다. 예: gpt-6.2-sol -> gpt-{v}-sol.
 채널별 비교 대상:
@@ -13,8 +14,8 @@
 종료 코드: 0 = 모두 최신, 1 = 새 버전 또는 사라진 모델이 있음(정기 실행에서 알림 조건).
 
 \b
-python core/catalog/check_latest.py
-python core/catalog/check_latest.py --models-json models.json --codex-catalog codex.json --json-out report.json
+python core/catalog/check_latest.py --routes routes.json
+python core/catalog/check_latest.py --routes routes.json --models-json models.json --codex-catalog codex.json --json-out report.json
 """
 import pathlib
 import re
@@ -31,7 +32,6 @@ from core import cliutil, jsonio  # noqa: E402
 from core.catalog import _http  # noqa: E402
 from core.catalog.build_capabilities import CODEX_CATALOG_URL, MODELS_URL  # noqa: E402
 
-SPECS = ROOT / "core" / "spec" / "variant-specs.json"
 _VERSIONED = re.compile(r"^(?P<pre>.*?)(?P<ver>\d+(?:\.\d+)*)(?P<suf>(?:-[a-z][a-z0-9-]*)?(?::[a-z]+)?)$")
 _CLAUDE_NATIVE = re.compile(r"^claude-(?P<fam>[a-z]+)-(?P<major>\d+)(?:-(?P<minor>\d+))?$")
 _CLAUDE_GATEWAY = re.compile(r"^anthropic/claude-(?P<fam>[a-z]+)-(?P<major>\d+)(?:\.(?P<minor>\d+))?$")
@@ -67,17 +67,17 @@ def candidates(openrouter_ids, codex_catalog, chatgpt_plan):
             "claude-plan": set(claude_native_ids(openrouter_ids))}
 
 
-def check(specs, pool):
-    """경로마다 상태를 매긴다: latest / newer / missing / unparsed."""
+def check(routes, pool):
+    """모델마다 상태를 매긴다: latest / newer / missing / unparsed. 키트가 모르는 채널은 건너뛴다."""
     report, seen = [], set()
-    for s in specs:
-        key = (s["channel"], s["model"])
-        if key in seen:
+    for s in routes:
+        key = (s.get("channel"), s["model"])
+        if key in seen or s.get("channel") not in pool:
             continue
         seen.add(key)
-        routes = [x["name"] for x in specs if (x["channel"], x["model"]) == key]
+        names = [x["name"] for x in routes if (x.get("channel"), x["model"]) == key]
         ids = pool[s["channel"]]
-        row = {"routes": routes, "channel": s["channel"], "model": s["model"], "newer": []}
+        row = {"routes": names, "channel": s["channel"], "model": s["model"], "newer": []}
         fam = family(s["model"])
         if fam is None:
             row["status"] = "unparsed"
@@ -103,8 +103,24 @@ def render(report):
     return "\n".join(lines)
 
 
+def run(routes, chatgpt_plan="plus", models_json=None, codex_catalog=None, timeout=60):
+    """원본을 받아 검사하고 결과를 출력한 뒤 보고서를 돌려준다."""
+    with _http.new_client(timeout) as client:
+        raw_or = pathlib.Path(models_json).read_bytes() if models_json else _http.get_bytes(client, MODELS_URL)
+        raw_cx = pathlib.Path(codex_catalog).read_bytes() if codex_catalog else _http.get_bytes(client, CODEX_CATALOG_URL)
+    pool = candidates([m["id"] for m in jsonio.loads(raw_or)["data"]], jsonio.loads(raw_cx), chatgpt_plan)
+    report = check(routes, pool)
+    print(render(report))
+    print(f"\n{len(report)} models checked, {len(needs_attention(report))} need attention")
+    return report
+
+
+def needs_attention(report):
+    return [r for r in report if r["status"] in ("newer", "missing")]
+
+
 class Args(cliutil.Args):
-    specs: FilePath
+    routes: FilePath
     models_json: Optional[FilePath] = None
     codex_catalog: Optional[FilePath] = None
     chatgpt_plan: str = Field(min_length=1)
@@ -117,26 +133,19 @@ app = cliutil.make_app()
 
 @app.command(help=__doc__)
 def main(
-    specs: Annotated[pathlib.Path, typer.Option(help="variant-specs.json 경로", show_default="core/spec/variant-specs.json")] = SPECS,
+    routes: Annotated[pathlib.Path, typer.Option(help="경로 레코드 목록 JSON")],
     models_json: Annotated[Optional[pathlib.Path], typer.Option(help="미리 받은 OpenRouter /models 응답")] = None,
     codex_catalog: Annotated[Optional[pathlib.Path], typer.Option(help="미리 받은 Codex models.json")] = None,
     chatgpt_plan: Annotated[str, typer.Option(help="ChatGPT 플랜 이름(Codex 카탈로그의 available_in_plans 값)")] = "plus",
     json_out: Annotated[Optional[pathlib.Path], typer.Option(help="보고서를 JSON 으로도 저장")] = None,
     timeout: Annotated[int, typer.Option(help="요청 제한 시간(초)")] = 60,
 ):
-    a = cliutil.parse_args(Args, specs=specs, models_json=models_json, codex_catalog=codex_catalog,
+    a = cliutil.parse_args(Args, routes=routes, models_json=models_json, codex_catalog=codex_catalog,
                            chatgpt_plan=chatgpt_plan, json_out=json_out, timeout=timeout)
-    with _http.new_client(a.timeout) as client:
-        raw_or = a.models_json.read_bytes() if a.models_json else _http.get_bytes(client, MODELS_URL)
-        raw_cx = a.codex_catalog.read_bytes() if a.codex_catalog else _http.get_bytes(client, CODEX_CATALOG_URL)
-    pool = candidates([m["id"] for m in jsonio.loads(raw_or)["data"]], jsonio.loads(raw_cx), a.chatgpt_plan)
-    report = check(jsonio.load_path(a.specs), pool)
-    print(render(report))
+    report = run(jsonio.load_path(a.routes), a.chatgpt_plan, a.models_json, a.codex_catalog, a.timeout)
     if a.json_out:
         a.json_out.write_text(jsonio.dumps(report, indent=True) + "\n", encoding="utf-8")
-    stale = [r for r in report if r["status"] in ("newer", "missing")]
-    print(f"\n{len(report)} models checked, {len(stale)} need attention")
-    if stale:
+    if needs_attention(report):
         raise typer.Exit(1)
 
 

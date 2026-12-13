@@ -104,13 +104,6 @@ def load_capabilities(path) -> dict:
     return {m: ModelCaps.from_dict(m, d) for m, d in doc["models"].items()}
 
 
-def routes_from_specs(path) -> list:
-    """variant-specs.json 형식의 명세를 Route 목록으로 바꾼다. 폴백은 명세의 fallback_routes(경로 이름)."""
-    specs = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-    return [Route(s["name"], s["model"], s.get("reasoning_effort"), s.get("service_tier"),
-                  tuple(s.get("fallback_routes") or ())) for s in specs]
-
-
 def route_violations(route: Route, caps: Mapping, routes_by_name: Mapping,
                      allowed_service_tiers: Iterable = DEFAULT_SERVICE_TIERS) -> list:
     """작업과 무관하게 경로 자체가 위반하는 규칙."""

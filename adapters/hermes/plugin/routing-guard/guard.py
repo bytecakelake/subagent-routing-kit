@@ -123,7 +123,8 @@ def guard_call(args: Mapping, config: Mapping, caps: Mapping, *, strict: bool = 
             alternatives.insert(0, fallback_default)
         lines = [f"task {i}: route '{chosen}' violates hard rules: {', '.join(reasons)}"]
         if reasons == [rules.UNKNOWN_MODEL]:
-            lines.append("  Model is missing from the capability snapshot. Refresh it with `python adapters/hermes/sync_plugin.py`.")
+            lines.append("  Model has no capability record. Run `hermes routing-kit check` to collect it, or describe it in "
+                         "capabilities.local.json in the plugin data folder if the kit cannot collect that provider.")
         lines.append("  Alternatives: " + (", ".join(alternatives[:6]) if alternatives
                                    else "none; do the work directly as the parent or change the conditions"))
         blocks.append("\n".join(lines))

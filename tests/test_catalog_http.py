@@ -120,12 +120,14 @@ class InspectEndpointsCli(LocalServer):
         self.assertEqual(records[1]["error"], "HTTP 404")
         self.assertIn("successful=1", r.output)
 
-    def test_from_specs_collects_each_model_once(self):
+    def test_from_routes_collects_each_openrouter_model_once(self):
         with tempfile.TemporaryDirectory() as d:
             specs = pathlib.Path(d) / "s.json"
-            specs.write_text(jsonio.dumps([{"model": "v/a"}, {"model": "v/b"}, {"model": "v/a"},
+            o = "openrouter"
+            specs.write_text(jsonio.dumps([{"model": "v/a", "channel": o}, {"model": "v/b", "channel": o},
+                                           {"model": "v/a", "channel": o},
                                            {"model": "gpt-9-sol", "channel": "chatgpt-plan"}]), encoding="utf-8")
-            r, records = self.invoke("--from-specs", str(specs))
+            r, records = self.invoke("--from-routes", str(specs))
         self.assertEqual(r.exit_code, 0, r.output)
         self.assertEqual([x["id"] for x in records], ["v/a", "v/b"])
 
@@ -133,7 +135,7 @@ class InspectEndpointsCli(LocalServer):
 class BuildCapabilities(LocalServer):
     def test_load_models_over_http(self):
         with mock.patch.object(build_capabilities, "MODELS_URL", self.base + "/models"):
-            sources = build_capabilities.load_sources([("openrouter", "y")], None, None, None, 5)
+            sources = build_capabilities.load_sources(["openrouter"], timeout=5)
         models, source = sources["openrouter"]
         self.assertEqual(set(models), {"x/한글", "y"})
         self.assertEqual(source, {"url": self.base + "/models"})
@@ -141,13 +143,13 @@ class BuildCapabilities(LocalServer):
     def test_load_models_http_error_propagates(self):
         with mock.patch.object(build_capabilities, "MODELS_URL", self.base + "/other"):
             with self.assertRaises(httpx.HTTPStatusError):
-                build_capabilities.load_sources([("openrouter", "y")], None, None, None, 5)
+                build_capabilities.load_sources(["openrouter"], timeout=5)
 
     def test_only_needed_channels_are_fetched(self):
         # 구독 채널만 쓰는 명세는 OpenRouter 를 부르지 않는다(실패하는 주소로 바꿔도 통과).
         with mock.patch.object(build_capabilities, "MODELS_URL", self.base + "/other"), \
                 mock.patch.object(build_capabilities, "CODEX_CATALOG_URL", self.base + "/codex"):
-            sources = build_capabilities.load_sources([("chatgpt-plan", "gpt-9-sol")], None, None, None, 5)
+            sources = build_capabilities.load_sources(["chatgpt-plan"], timeout=5)
         self.assertEqual(set(sources), {"chatgpt-plan"})
         self.assertEqual(set(sources["chatgpt-plan"][0]), {"gpt-9-sol"})  # 숨김 항목은 제외
 

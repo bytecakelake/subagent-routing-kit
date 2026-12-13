@@ -4,9 +4,9 @@ Route names are local labels. Each user's configured map decides which routes ex
 
 ## Reading a route
 
-A route exported from the specs carries a description: what it is for, the cases to `Avoid:`, then `tier=<model tier>; reasoning=<effort>; speed=<service tier>(<latency intent>, measured|unmeasured); billing=<plan quota|metered>`. Choose from those fields. Where a host shows no such description, read the same fields from the route's spec entry or the host's own model settings. Where the runtime config is readable, confirm that the route's actual model and effort match the description before relying on it. Two routes with similar names can differ in model generation or billing.
+Each route in the user's map carries a description: what it is for, the cases to `Avoid:`, then `tier=<model tier>; reasoning=<effort>; speed=<service tier>(<latency intent>, measured|unmeasured); billing=<plan quota|metered>`. The kit's map check rejects a description whose fields disagree with the route's actual settings. Choose from those fields. Where a host shows no such description, read the same fields from the host's own model settings. Where the runtime config is readable, confirm that the route's actual model and effort match the description before relying on it. Two routes with similar names can differ in model generation or billing.
 
-Model tiers in the specs: `Low`, `Mid`, `Frontier`, `Multimodal`, `Free`.
+Model tiers a description may declare: `Low`, `Mid`, `Frontier`, `Multimodal`, `Free`.
 
 ## Policy tiers
 
@@ -27,12 +27,12 @@ When several routes fit a tier, pick by the use and avoid text, then prefer `bil
 
 ## Route properties
 
-- Plan routes (`billing=plan quota`) run on flat-rate subscription plans (`channel` `chatgpt-plan` / `claude-plan` in the specs), not per-token billing. Their cost is plan quota, which resets on the plan's schedule.
+- Plan routes (`billing=plan quota`) run on flat-rate subscription plans (ChatGPT or Claude plans), not per-token billing. Their cost is plan quota, which resets on the plan's schedule.
 - A plan route may fall back to a route on the other plan when its plan hits a limit. A fallback stays inside plan routes and never points at a metered route or at the same plan, because the same plan shares one quota. Fallbacks are runtime configuration only and never appear in descriptions: choose a route by its task fit, not by its fallback.
-- Models are pinned to exact model IDs, not to floating "latest" aliases, so capability checks always describe the model that actually runs. A newer model in the same family is adopted by updating the spec after a catalog check, never silently.
+- Models are pinned to exact model IDs, not to floating "latest" aliases, so capability checks always describe the model that actually runs. A newer model in the same family is adopted by editing the map after a catalog check, never silently.
 - Models that a plan serves only through paid usage credits stay out of plan routes until the plan includes them.
-- Metered routes are kept only for what the plans do not cover (audio input, specialised visual reasoning, free experiments).
-- All current specs use service_tier=normal. Do not confuse a low-latency goal with fast-service support.
+- Metered routes are kept only for what the plans do not cover (for example audio or video input, or free experiments).
+- Only service_tier=normal has verified support. Do not confuse a low-latency goal with fast-service support.
 - Live calls of reasoning-off routes and new model variants need separate validation. The table does not replace live validation.
 
 ## Selection checklist
