@@ -155,7 +155,7 @@ Not yet checked: whether the structured-output step passes, and whether usage wa
 
 | Route | Provider / model | What to check |
 |---|---|---|
-| `F-Opus-Deep` | claude-subscription-directsdk-experimental / claude-opus-5-5 | Whether it runs without credits (Pro). If rejected, `configure --exclude F-Opus-Deep` |
+| `F-Opus-Deep` | claude-subscription-directsdk-experimental / claude-opus-5-5 | Whether it runs without credits (Pro). If rejected, remove the route from the map and run `hermes routing-kit check` |
 | `M-Haiku-Quick` and `M-Haiku-Balanced` | Same plugin / claude-haiku-5-5 | Whether it runs within the plan limit even when sent with the 1M window |
 | `M-Terra-*` | openai-codex / gpt-6.1-terra | Tool round trip |
 | `L-Luna-Extract` | openai-codex / gpt-6-luna | Tool round trip |

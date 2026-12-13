@@ -6,21 +6,21 @@ What you need to modify the repository directly or run its scripts. Ordinary use
 
 ```text
 core/                         agent-neutral (dependent terms prohibited, checked automatically)
-  spec/                       variant specs, tier taxonomy, cost data, output contract schema (output-contract.schema.json)
+  spec/                       model capability snapshot, Claude plan capability file, cost data, output contract schema (output-contract.schema.json)
   policy/                     operating policy, routing policy, task contract template
-  catalog/                    OpenRouter endpoint lookup, per-channel model capability collection, latest-model check
+  catalog/                    OpenRouter endpoint lookup, per-channel capability collection, model listing, latest-model check
   eligibility/                hard-rule checker (route eligibility, write-scope conflicts)
   contract/                   validator for child reports (JSON) (pydantic, strict). Canonical contract: spec/output-contract.schema.json
-  selection.py                route selection by the user's subscriptions, plans, and exclusion list
+  routes.py                   map checks over neutral route records (descriptions, fallbacks, hard rules)
   jsonio.py                   JSON read/write wrapper (orjson). Differences from the standard json module are managed in one place
   cliutil.py                  shared CLI code: typer app creation, pydantic argument validation (errors exit with code 2)
 adapters/
-  hermes/                     Hermes skill, model_map export/apply/check, routing-guard plugin, sync
+  hermes/                     Hermes skill, model_map read/check/apply (routing_kit.py), routing-guard plugin, sync
   claude-code/                Claude Code plugin (Agent/Task PreToolUse hook + policy skill), native model capability snapshot
   codex/                      Codex plugin (local marketplace, spawn_agent PreToolUse hook), capability snapshot collection, sync
 bench/                        library candidate measurement harness
 docs/                         design, research basis, verification records
-tests/                        unit tests (unittest)
+tests/                        unit tests (unittest); fixtures/model-map.json is a test-only example map
 tools/                        repository check scripts
 ```
 
@@ -41,27 +41,30 @@ $py = "$env:LOCALAPPDATA\rk-venv\Scripts\python.exe"
 
 ```bash
 # Look up model endpoints (price, supported parameters). No API key required
-python core/catalog/inspect_endpoints.py --from-specs core/spec/variant-specs.json --out endpoints.json
+python core/catalog/inspect_endpoints.py --from-routes routes.json --out endpoints.json
 # To specify models directly, repeat the option (space-separated `--ids a b` is not supported)
 python core/catalog/inspect_endpoints.py --ids openai/gpt-6-luna --ids nvidia/nemotron-3.5-super-vl:free --out endpoints.json
 
 # Re-collect model capabilities. Per-channel sources: OpenRouter public API, Codex public catalog (models.json),
-# and Claude from core/spec/claude-plan-capabilities.json (a file transcribed by hand from documentation). After collection, confirm agreement with the spec through tests
-python core/catalog/build_capabilities.py --specs core/spec/variant-specs.json --out core/spec/model-capabilities.json
+# and Claude from core/spec/claude-plan-capabilities.json (a file transcribed by hand from documentation).
+# Models are given as channel:id, or as a JSON list of route records (core/routes.py)
+python core/catalog/build_capabilities.py --model chatgpt-plan:gpt-6.2-sol --model claude-plan:claude-opus-5-5 --out caps.json
+python core/catalog/build_capabilities.py --routes routes.json --out caps.json
+
+# List a channel's models with capabilities (for curating routes)
+python core/catalog/list_models.py --channel chatgpt-plan --plan plus
 
 # Check whether a newer version of a pinned model has appeared or a pinned model has disappeared (exit code 1 = update needed)
-python core/catalog/check_latest.py --chatgpt-plan plus
+python core/catalog/check_latest.py --routes routes.json --chatgpt-plan plus
 
-# Hermes: create a user proposal / create a default proposal from the spec / check whether it is current / check whether the installed Hermes reads the proposal as intended
-python adapters/hermes/configure_model_map.py --chatgpt-plan plus --claude-plan pro --data-dir DIR
-python adapters/hermes/export_model_map.py
-python adapters/hermes/export_model_map.py --check
+# Hermes model map: summary / editable JSON / check (hand edits too) / check a file / apply / latest-model check
+python adapters/hermes/routing_kit.py show
+python adapters/hermes/routing_kit.py show --json > map.json
+python adapters/hermes/routing_kit.py check
+python adapters/hermes/routing_kit.py apply --file map.json
+python adapters/hermes/routing_kit.py apply --file map.json --apply
+python adapters/hermes/routing_kit.py latest
 python adapters/hermes/validate_installed.py --hermes-home <HERMES_HOME path>
-
-# model_map apply: validate only / print the config.yaml block to be inserted / back up and apply for real
-python adapters/hermes/apply_model_map.py
-python adapters/hermes/apply_model_map.py --print-yaml
-python adapters/hermes/apply_model_map.py --apply
 
 # Sync the Hermes skill copy and the routing-guard plugin's checker, capability, and _kit copies with core / check consistency only
 python adapters/hermes/sync_skill.py
@@ -70,7 +73,7 @@ python adapters/hermes/sync_plugin.py
 python adapters/hermes/sync_plugin.py --check
 ```
 
-`apply_model_map.py` validates the proposal file, backs up `config.yaml`, runs `hermes config set` twice (route list and default backend), and rereads the configuration to confirm. Nothing changes without `--apply`. Settings are per profile, so attach `-p <profile>` for other profiles. Backup location and rollback are described in `adapters/hermes/plugin/routing-guard/README.md`.
+`routing_kit.py apply` checks the map file, backs up `config.yaml`, runs `hermes config set` twice (route list and default backend), and rereads the configuration to confirm (the writer lives in `apply_model_map.py`). Nothing changes without `--apply`. `routing_kit.py` finds `config.yaml` through `--config`, `HERMES_HOME`, `%LOCALAPPDATA%\hermes`, then `~/.hermes`, and keeps collected capabilities in `--data-dir` (default `<config folder>/plugin-data/routing-guard`). Settings are per profile, so attach `-p <profile>` for other profiles. Backup location and rollback are described in `adapters/hermes/plugin/routing-guard/README.md`.
 
 ## Checks
 
@@ -80,7 +83,7 @@ python -m pyflakes core adapters tools tests bench
 python tools/check_core_neutral.py             # checks that core/ has no agent-specific dependent terms
 ```
 
-The plugin path (guard hook) must work without external packages, so it must also pass under standard Python: `python3 -m unittest tests.test_eligibility_rules tests.test_routing_guard tests.test_routing_guard_plugin`.
+The plugin path (guard hook) must work without external packages, so it must also pass under standard Python: `python3 -m unittest tests.test_eligibility_rules tests.test_routing_guard tests.test_routing_guard_plugin tests.test_routing_guard_cli`.
 
 ## Hard-rule checker API
 
@@ -97,9 +100,9 @@ The plugin path (guard hook) must work without external packages, so it must als
 If the input length is unknown, the checker warns instead of rejecting. The risk signal (`high_risk`) only **adds** an independent-review flag and does not resolve any rule. Tasks that need approval are `needs_approval` even when candidates exist. This module's job ends at filtering candidates. Choosing among the remaining candidates and handling ambiguous cases is the parent's job.
 
 ```python
-from core.eligibility import Task, evaluate, load_capabilities, routes_from_specs
+from core.eligibility import Route, Task, evaluate, load_capabilities
 caps = load_capabilities("core/spec/model-capabilities.json")
-routes = routes_from_specs("core/spec/variant-specs.json")
+routes = [Route("M-Terra-Balanced", "gpt-6.1-terra", "medium", "normal")]
 d = evaluate(Task("t1", input_tokens=150_000), routes, caps, registered=[r.name for r in routes])
 d.status, d.eligible, d.rejected   # status, eligible routes, rejection reason per route
 ```

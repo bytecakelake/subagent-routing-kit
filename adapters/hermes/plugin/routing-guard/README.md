@@ -31,13 +31,15 @@ During installation Hermes asks whether to prepare the Python dependencies (`orj
 
 | Command | What it does |
 |---|---|
-| `hermes routing-kit doctor` | Checks the dependencies, the `_kit/` script copies and whether a user proposal exists |
-| `hermes routing-kit configure` | Builds a user proposal for your subscriptions, plans and whether metered routes are allowed (`--chatgpt-plan`, `--claude-plan`, `--no-metered`, `--fallback` (cross-subscription fallback, off by default), `--exclude`, `--default`, `--show`). The settings stay in the plugin data folder, so after an update you can run it again with no arguments |
-| `hermes routing-kit apply` | Validates the model map proposal (dry run). `--apply` backs up and applies; `--print-yaml` prints the block |
-| `hermes routing-kit check-latest` | Reports newer versions of the pinned models or models that disappeared (exit code 1 = update needed) |
-| `hermes routing-kit validate` | Checks that the installed Hermes reads the proposal as intended (uses the current profile's home by default) |
+| `hermes routing-kit doctor` | Checks the dependencies and the `_kit/` script copies, and prints the plugin data folder |
+| `hermes routing-kit show` | Summarizes the current map (route, provider/model, effort, tier, billing, fallback). `--json` prints an editable `{options, default}` without `api_key` values |
+| `hermes routing-kit check` | Checks the map in `config.yaml` against the rules. Run it after editing the config by hand. It first collects the capabilities of the map's models into the plugin data folder (`--offline` skips that) |
+| `hermes routing-kit apply --file map.json` | Checks a JSON map (dry run). `--apply` backs up, applies and reads back; `api_key` values left out by `show --json` are carried over by route name |
+| `hermes routing-kit catalog` | Lists each channel's models with context, inputs, efforts, plans and prices, for curating routes (`--channel`, `--plan`, `--search`, `--json`) |
+| `hermes routing-kit latest` | Reports newer versions of the pinned models or models that disappeared (exit code 1 = update needed). Never edits the map |
+| `hermes routing-kit validate` | Checks that the installed Hermes reads the map as intended (current config by default, or `--file`) |
 
-When a user proposal exists, `apply` and `validate` use it instead of the kit's default proposal. The plugin also registers the skill `routing-guard:model-map-setup` (guides questions → configure → apply → live verification). Arguments after a subcommand are passed through to the repo script unchanged. The scripts run with the same Python as Hermes but in a **separate process**, so the `core` and `adapters` modules never mix into the Hermes process. For another profile, use `hermes -p <profile> routing-kit ...`.
+The kit ships no route list. The map lives only in your Hermes config, and you or an agent curate it. The plugin registers the skill `routing-guard:model-map`, which tells an agent how to curate routes (facts first, tier coverage, plan quota before metered, pinned IDs, description format, opt-in cross-plan fallback) and how to check, apply and probe them. Both editing paths, by hand or by agent, end in the same `check`. It rejects description fields (`tier`, `reasoning`, `billing`) that disagree with the route's settings, any mention of a fallback in a description, fallbacks to the same plan or to a metered model, a missing `fallback_providers` key (which would inherit the global chain), and every hard rule above. Arguments after a subcommand are passed through to the repo script unchanged. The scripts run with the same Python as Hermes but in a **separate process**, so the `core` and `adapters` modules never mix into the Hermes process. For another profile, use `hermes -p <profile> routing-kit ...`.
 
 ## Settings
 
@@ -46,12 +48,14 @@ Put them under `plugins.entries.routing-guard.settings`.
 | Key | Default | Meaning |
 |---|---|---|
 | `strict_unknown_model` | `true` | Also block models missing from the capability snapshot. With `false`, log a warning and let the call through |
-| `capabilities_path` | empty | Empty means the `capabilities.json` in the plugin folder |
+| `capabilities_path` | empty | Base capability file. Empty means the `capabilities.json` in the plugin folder |
+
+Capability data is read from three layers, later ones winning: the base file, `capabilities.json` in the plugin data folder (collected by `check` for the models in your map), and `capabilities.local.json` in the same folder. Write the last one by hand for providers the kit cannot collect, in the same `{"models": {...}}` shape.
 
 ## Verification
 
 1. Normal calls still go through: run `delegate_task` on any registered route.
-2. Blocking actually happens: temporarily set one route's `reasoning_effort` in `delegation.backends.model_map.options` to `none` (for example `L-Luna-Extract`) and delegate on that route. You should get a block message with a list of alternatives. Restore the original value afterwards.
+2. Blocking actually happens: temporarily set one route's `reasoning_effort` in `delegation.backends.model_map.options` to `none`, on a model that cannot turn reasoning off, and delegate on that route. You should get a block message with a list of alternatives. Restore the original value afterwards.
 3. Rollback: copy the backup that `apply` printed (`<HERMES_HOME>/backups/config/config.yaml.model-map.<timestamp>`) over `config.yaml` and restart.
 
 Backups go in the same folder as Hermes' own config backups. If the content matches the previous backup, no new one is made, and only the newest 5 are kept. Legacy `config.yaml.before-model-map-*` files that older versions left next to `config.yaml` are moved into that folder on the next `--apply`. Running `--apply` repeatedly gives the same result.
@@ -59,6 +63,6 @@ Backups go in the same folder as Hermes' own config backups. If the content matc
 ## Limitations
 
 - Information not in the `delegate_task` arguments (input token count, whether approval is needed, risk, write scope) cannot be used in the verdict. The long-context surcharge and approval rules are therefore not enforced at runtime.
-- Capability data is a snapshot. After adding a new model, refresh the copy in the repo with `python adapters/hermes/sync_plugin.py`, commit it, and pull it with `hermes plugins update routing-guard`. Until then, with `strict_unknown_model: true`, that route is blocked.
+- Capability data is a snapshot. After adding a model to the map, run `hermes routing-kit check` to collect its capabilities. Until then, with `strict_unknown_model: true`, that route is blocked.
 - If the guard itself raises an exception, it **lets the call through and logs a warning**, because a bug that blocks every delegation is the greater risk. Look for `routing-guard: check failed` in the log.
 - This plugin only acts on the `model_map` backend. It does nothing for the `default` or `profile_routes` backends.
