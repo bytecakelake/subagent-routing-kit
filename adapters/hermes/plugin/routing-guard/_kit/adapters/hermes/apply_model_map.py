@@ -1,7 +1,7 @@
-"""모델맵을 설치된 Hermes 설정에 쓰는 부분: 백업, hermes config set, read-back, 게이트웨이 재시작.
+"""Writes the model map into the installed Hermes config: backup, hermes config set, read-back, gateway restart.
 
-명령은 routing_kit.py 의 apply 가 제공한다. `hermes` 실행 파일은 PATH, %LOCALAPPDATA%\\hermes\\bin\\hermes.exe,
-또는 명시한 경로 순으로 찾는다.
+The command is provided by apply in routing_kit.py. The `hermes` executable is looked up on PATH, then
+%LOCALAPPDATA%\\hermes\\bin\\hermes.exe, or at an explicit path.
 """
 import os
 import pathlib
@@ -20,7 +20,7 @@ def hermes_exe(explicit=None):
         p = pathlib.Path(local) / "hermes" / "bin" / "hermes.exe"
         if p.exists():
             return str(p)
-    raise SystemExit("hermes 실행 파일을 찾지 못했습니다. --hermes 로 경로를 지정하십시오.")
+    raise SystemExit("hermes executable not found. Pass its path with --hermes.")
 
 
 def run(exe, profile, args, timeout=180):
@@ -31,25 +31,25 @@ def run(exe, profile, args, timeout=180):
 
 
 def read_back(exe, profile, cfg, options, default):
-    """설정을 다시 읽어 모든 경로 이름과 기본 경로가 실제로 들어갔는지 확인한다."""
+    """Read the config back and confirm that every route name and the default route actually landed."""
     problems_found = []
     code, out = run(exe, profile, ["config", "get", "delegation.backend"])
     if code != 0 or "model_map" not in out:
-        problems_found.append(f"delegation.backend 확인 실패 (exit {code}): {out.strip()[:200]}")
+        problems_found.append(f"could not read delegation.backend (exit {code}): {out.strip()[:200]}")
     code, out = run(exe, profile, ["config", "get", "delegation.backends.model_map"])
     text = out if code == 0 else ""
     if not text.strip():
         text = cfg.read_text(encoding="utf-8", errors="replace") if cfg.exists() else ""
     for o in options:
         if o["name"] not in text:
-            problems_found.append(f"설정에서 {o['name']} 를 찾지 못함")
+            problems_found.append(f"{o['name']} not found in the config")
     if default not in text:
-        problems_found.append(f"기본 경로 {default} 를 설정에서 찾지 못함")
+        problems_found.append(f"default route {default} not found in the config")
     return problems_found
 
 
 def restart_gateway(exe, profile, all_profiles=False):
-    """게이트웨이를 재시작하고 상태를 다시 읽는다. 진행 중인 대화는 끊긴다."""
+    """Restart the gateway and read its status back. Running conversations are cut off."""
     argv = ["gateway", "restart", "-y"] + (["--all"] if all_profiles else [])
     code, out = run(exe, profile, argv, timeout=300)
     print(f"hermes {' '.join(argv)} -> exit {code}")
@@ -62,20 +62,20 @@ def restart_gateway(exe, profile, all_profiles=False):
     return code2
 
 
-#: Hermes hermes_cli/config_backups.py 와 같은 배치: <config 폴더>/backups/config/config.yaml.<reason>.<시각>,
-#: 직전 백업과 같은 내용이면 새로 만들지 않고 reason 별 최신 BACKUP_KEEP 개만 남긴다.
+#: Same layout as Hermes' hermes_cli/config_backups.py: <config dir>/backups/config/config.yaml.<reason>.<timestamp>.
+#: No new backup if the content matches the latest one; only the newest BACKUP_KEEP per reason are kept.
 BACKUP_SUBDIR = pathlib.Path("backups") / "config"
 BACKUP_REASON = "model-map"
 BACKUP_KEEP = 5
-#: 이전 버전이 config.yaml 옆에 남기던 백업 이름. 처음 백업할 때 backups/config 로 옮긴다.
+#: Backup names older versions left next to config.yaml. Moved into backups/config on the first backup.
 LEGACY_BACKUP_RE = re.compile(r"^config\.yaml\.before-model-map-(\d{8}-\d{6})$")
 
 
 def backup_config(cfg: pathlib.Path) -> pathlib.Path:
-    """cfg 를 Hermes 백업 폴더에 복사하고 복원에 쓸 백업 경로를 돌려준다.
+    """Copy cfg into the Hermes backup folder and return the backup path to restore from.
 
-    최신 백업과 내용이 같으면 그 백업을 그대로 돌려준다. Hermes 가 지우는 reason(good, corrupt 등)과
-    섞이지 않도록 reason 은 model-map 하나만 쓴다.
+    If the content matches the latest backup, that backup is returned as is. Only the reason model-map is used,
+    so these backups never mix with reasons Hermes prunes (good, corrupt and so on).
     """
     root = cfg.parent / BACKUP_SUBDIR
     root.mkdir(parents=True, exist_ok=True)
@@ -91,7 +91,7 @@ def backup_config(cfg: pathlib.Path) -> pathlib.Path:
     else:
         dest = root / f"{prefix}{time.strftime('%Y%m%d-%H%M%S')}"
         if dest.is_symlink():
-            raise SystemExit(f"백업 경로가 링크라 쓰지 않습니다: {dest}")
+            raise SystemExit(f"backup path is a link; refusing to write: {dest}")
         shutil.copy2(cfg, dest)
         existing = [dest, *(e for e in existing if e != dest)]
     for stale in existing[BACKUP_KEEP:]:

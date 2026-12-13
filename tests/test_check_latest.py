@@ -1,4 +1,4 @@
-"""check_latest: 고정 모델 ID 의 새 버전·사라짐 감지. 네트워크 없이 실행된다."""
+"""check_latest: detects newer versions and disappearance of pinned model IDs. Runs without network."""
 import json
 import pathlib
 import tempfile
@@ -45,7 +45,7 @@ class Check(unittest.TestCase):
 
     def test_newer_versions_in_the_same_family_only(self):
         r = self.report([spec("a", "openrouter", "openai/gpt-6.1-terra")])["openai/gpt-6.1-terra"]
-        self.assertEqual((r["status"], r["newer"]), ("newer", ["openai/gpt-6.2-terra"]))  # -mini 는 다른 계열
+        self.assertEqual((r["status"], r["newer"]), ("newer", ["openai/gpt-6.2-terra"]))  # -mini is a different family
 
     def test_plan_availability_limits_chatgpt_candidates(self):
         self.assertEqual(self.report([spec("a", "chatgpt-plan", "gpt-6.2-sol")])["gpt-6.2-sol"]["status"], "latest")

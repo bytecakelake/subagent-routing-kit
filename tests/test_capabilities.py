@@ -1,7 +1,7 @@
-"""동봉한 모델 능력 스냅샷(model-capabilities.json)과 수집기, 하드 규칙 회귀 테스트.
+"""Regression tests for the bundled model capability snapshot (model-capabilities.json), the collectors and the hard rules.
 
-일부 단언은 수집 시점의 공개 메타데이터에 의존한다. 능력을 다시 수집한 뒤 실패하면 데이터가 바뀐 것이므로
-검토하고 기대값을 갱신한다. 경로 예시는 tests/fixtures/model-map.json(테스트 전용, 배포하지 않음)이다.
+Some assertions depend on public metadata as of the collection date. If they fail after re-collecting, the data changed:
+review it and update the expected values. Example routes come from tests/fixtures/model-map.json (test-only, not shipped).
 """
 import json
 import pathlib
@@ -46,7 +46,7 @@ class Snapshot(unittest.TestCase):
 
 
 class RuleRegression(unittest.TestCase):
-    """하드 규칙이 실제 모델 능력에서도 걸리는지 확인한다."""
+    """Check that the hard rules also trigger on real model capabilities."""
 
     def violations(self, model, effort, tier="normal"):
         r = Route("probe", model, effort, tier)
@@ -144,7 +144,7 @@ class Collector(unittest.TestCase):
         caps, missing = build(sources, [("openrouter", "a/b-1"), ("claude-plan", "claude-x-1")])
         self.assertEqual((caps["claude-x-1"], missing), ({"context_tokens": 5}, []))
         self.assertFalse(caps["a/b-1"]["supports_tools"])
-        # 다른 채널의 모델은 찾지 않는다
+        # models of other channels are not looked up
         self.assertEqual(build(sources, [("openrouter", "claude-x-1")]), ({}, ["openrouter:claude-x-1"]))
 
     def test_model_args_split_on_the_first_colon_only(self):
@@ -159,7 +159,7 @@ if __name__ == "__main__":
 
 
 class Catalog(unittest.TestCase):
-    """list_models: 큐레이션용 모델 목록. 추천이 아니라 원본을 그대로 보여 준다."""
+    """list_models: the model list for curation. It shows the sources as they are, not recommendations."""
 
     SOURCES = {
         "openrouter": ({"g/gem-4": {"context_length": 10, "supported_parameters": ["tools"],
@@ -176,8 +176,8 @@ class Catalog(unittest.TestCase):
         from core.catalog.list_models import rows
 
         all_rows = rows(self.SOURCES)
-        self.assertEqual([r["model"] for r in all_rows], ["g/gem-4", "gpt-9-luna", "gpt-9-sol"])  # 강도 없는 항목 제외
+        self.assertEqual([r["model"] for r in all_rows], ["g/gem-4", "gpt-9-luna", "gpt-9-sol"])  # entries without efforts are left out
         self.assertEqual(all_rows[0]["usd_per_m_input"], 2.0)
         plus = rows(self.SOURCES, plan="plus")
-        self.assertEqual([r["model"] for r in plus], ["g/gem-4", "gpt-9-luna"])  # 종량제는 플랜으로 거르지 않는다
+        self.assertEqual([r["model"] for r in plus], ["g/gem-4", "gpt-9-luna"])  # metered models are not filtered by plan
         self.assertEqual([r["model"] for r in rows(self.SOURCES, search="SOL")], ["gpt-9-sol"])

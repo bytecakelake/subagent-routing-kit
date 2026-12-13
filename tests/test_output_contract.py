@@ -1,4 +1,4 @@
-"""출력 계약: 원본 JSON Schema(core/spec/output-contract.schema.json)와 pydantic 검증기 테스트."""
+"""Output contract: tests for the source JSON Schema (core/spec/output-contract.schema.json) and the pydantic validator."""
 import json
 import pathlib
 import re
@@ -10,7 +10,7 @@ from core.contract import END_VALUES, SCHEMA_PATH, Evidence, Report, load_schema
 
 try:
     from jsonschema import Draft202012Validator
-except ImportError:  # 개발용 의존성(requirements-dev.txt). 없으면 판정 일치 검사는 건너뛴다.
+except ImportError:  # dev dependency (requirements-dev.txt). Without it, the verdict agreement check is skipped.
     Draft202012Validator = None
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -31,7 +31,7 @@ def good(**over):
 
 
 def corpus():
-    """스키마와 검증기가 같은 판정을 내리는지 볼 입력들. 경계 사례를 일부러 많이 넣는다."""
+    """Inputs for checking that the schema and the validator agree. Deliberately heavy on edge cases."""
     docs = [
         good(), good(end="criteria met"), good(scope_changes=["a"]), good(artifacts=["a"], checks=["c"]),
         good(status="partial", evidence=[], unresolved=["x"]), good(status="blocked", evidence=[], unresolved=["x"]),
@@ -83,7 +83,7 @@ class SchemaFile(unittest.TestCase):
 
 
 class ModelMatchesSchema(unittest.TestCase):
-    """코드 모델(런타임 검증기)이 원본 스키마에서 벗어나지 않았는지 구조로 확인한다."""
+    """Check structurally that the code model (the runtime validator) has not drifted from the source schema."""
 
     def test_field_names_match(self):
         self.assertEqual(set(Report.model_fields), set(load_schema()["properties"]))
@@ -110,7 +110,7 @@ class ModelMatchesSchema(unittest.TestCase):
         self.assertIs(s["additionalProperties"], False)
         self.assertIs(s["properties"]["evidence"]["items"]["additionalProperties"], False)
 
-    @unittest.skipIf(Draft202012Validator is None, "jsonschema 가 없어 판정 일치 검사를 건너뜀")
+    @unittest.skipIf(Draft202012Validator is None, "jsonschema not installed; skipping the verdict agreement check")
     def test_verdicts_match_json_schema_on_corpus(self):
         v = Draft202012Validator(load_schema())
         diffs = [(i, d) for i, d in enumerate(corpus()) if bool(validate(d)) == v.is_valid(d)]

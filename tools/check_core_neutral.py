@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""core/ 가 특정 에이전트 프레임워크에 묶이지 않았는지 검사한다. 표준 라이브러리만 사용.
+"""Check that core/ is not tied to a specific agent framework. Standard library only.
 
-core/ 아래 텍스트 파일에서 금지 용어가 나오면 비정상 종료한다.
+Exits non-zero if a banned term appears in any text file under core/.
 """
 import pathlib
 import re
@@ -23,9 +23,9 @@ def main(core=None):
             if m:
                 hits.append(f"{p.relative_to(core.parent).as_posix()}:{n}: {m.group(0)}")
     if hits:
-        print("core/ 에 에이전트 종속 용어가 있습니다:", *hits, sep="\n  ")
+        print("core/ contains agent-specific terms:", *hits, sep="\n  ")
         return 1
-    print("OK: core/ 에 에이전트 종속 용어 없음")
+    print("OK: no agent-specific terms in core/")
     return 0
 
 

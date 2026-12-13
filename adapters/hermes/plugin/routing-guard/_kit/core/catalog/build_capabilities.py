@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""지정한 모델의 능력을 채널별 원본에서 추려 판정기용 JSON 하나로 저장한다.
+"""Collect the capabilities of the given models from each channel's source into one JSON file for the judge.
 
-판정기(core/eligibility)는 이 파일만 읽는다. 채널마다 원본이 다르다.
+The judge (core/eligibility) reads only this file. Each channel has its own source:
 
-- openrouter: OpenRouter 공개 모델 목록 API(인증 키 불필요).
-- chatgpt-plan: Codex 공개 저장소의 모델 카탈로그(models.json). 계정에서 보이는 모델만 쓴다.
-- claude-plan: core/spec/claude-plan-capabilities.json(공개 카탈로그가 없어 문서를 손으로 옮긴 파일).
+- openrouter: the public OpenRouter model list API (no API key needed).
+- chatgpt-plan: the model catalog in the public Codex repo (models.json). Only models visible to accounts are used.
+- claude-plan: core/spec/claude-plan-capabilities.json (transcribed by hand from the docs, since there is no public catalog).
 
-orjson 과 httpx 를 사용한다(requirements.txt).
+Uses orjson and httpx (requirements.txt).
 
-예:
+Examples:
 
 \b
 python core/catalog/build_capabilities.py --model chatgpt-plan:gpt-6.2-sol --model claude-plan:claude-opus-5-5 --out caps.json
-python core/catalog/build_capabilities.py --routes routes.json --out caps.json   # 경로 레코드 목록(core/routes.py)의 모델 전부
+python core/catalog/build_capabilities.py --routes routes.json --out caps.json   # every model in a route record list (core/routes.py)
 """
 import datetime
 import hashlib
@@ -25,7 +25,7 @@ import typer
 from pydantic import FilePath, Field
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))  # 스크립트로 직접 실행해도 core 를 import 할 수 있게 한다
+sys.path.insert(0, str(ROOT))  # lets core be imported when run directly as a script
 
 from core import cliutil, jsonio  # noqa: E402
 from core.catalog import _http  # noqa: E402
@@ -38,7 +38,7 @@ SCHEMA = 1
 
 
 def extract_caps(m):
-    """OpenRouter 모델 한 건의 API 응답을 판정용 능력 사전으로 변환한다."""
+    """Convert one OpenRouter model API entry into a capability dict for the judge."""
     params = m.get("supported_parameters") or []
     reasoning = m.get("reasoning") or {}
     efforts = reasoning.get("supported_efforts")
@@ -50,7 +50,7 @@ def extract_caps(m):
         "supports_tools": "tools" in params,
         "supports_reasoning": "reasoning" in params,
         "reasoning_mandatory": bool(reasoning.get("mandatory")),
-        # None 은 "강도 선택 목록이 공개되지 않음"을 뜻한다. 빈 목록과 구분한다.
+        # None means "the list of selectable efforts is not published"; distinct from an empty list.
         "supported_efforts": list(efforts) if isinstance(efforts, list) else None,
         "long_context_surcharge_tokens": min(thresholds) if thresholds else None,
         "free": str(pricing.get("prompt")) == "0" and str(pricing.get("completion")) == "0",
@@ -58,34 +58,34 @@ def extract_caps(m):
 
 
 def extract_codex_caps(m):
-    """Codex 카탈로그 한 건을 판정용 능력 사전으로 변환한다. 카탈로그에 없는 값은 지어내지 않는다."""
+    """Convert one Codex catalog entry into a capability dict for the judge. Values the catalog lacks are not invented."""
     efforts = [lv["effort"] for lv in m.get("supported_reasoning_levels") or []]
     if not efforts:
-        raise SystemExit(f"{m['slug']}: 카탈로그에 추론 강도 목록이 없어 규칙을 적용할 수 없음")
+        raise SystemExit(f"{m['slug']}: the catalog has no reasoning effort list, so the rules cannot be applied")
     return {
         "context_tokens": m["context_window"],
         "input_modalities": sorted(m.get("input_modalities") or []),
-        # 카탈로그의 모든 항목이 셸 도구 유형을 가진다.
+        # Every catalog entry has a shell tool type.
         "supports_tools": True,
         "supports_reasoning": True,
-        # 광고하는 강도에 none 이 없으므로 끌 수 없는 것으로 다룬다.
+        # The advertised efforts do not include none, so reasoning is treated as mandatory.
         "reasoning_mandatory": "none" not in efforts,
         "supported_efforts": efforts,
-        # 구독 한도에서 차감되며 토큰 단가 구간이 없다.
+        # Billed against the subscription quota; there is no per-token price tier.
         "long_context_surcharge_tokens": None,
         "free": False,
-        # 이 모델을 쓸 수 있는 ChatGPT 플랜. 경로를 고를 때 사용자의 플랜과 대조한다.
+        # ChatGPT plans that include this model; matched against the user's plan when picking routes.
         "plans": sorted(m.get("available_in_plans") or []),
     }
 
 
 def parse_model_args(items):
-    """'채널:모델' 문자열을 (채널, 모델) 쌍으로. 모델 ID 에 ':' 가 들어갈 수 있어 첫 ':' 에서만 나눈다."""
+    """Split a 'channel:model' string into a (channel, model) pair. Model IDs may contain ':', so split only at the first one."""
     out = []
     for item in items:
         channel, sep, model = item.partition(":")
         if not sep or channel not in CHANNELS or not model:
-            raise ValueError(f"{item!r}: '채널:모델' 형식이어야 함 (채널: {', '.join(CHANNELS)})")
+            raise ValueError(f"{item!r}: must be 'channel:model' (channels: {', '.join(CHANNELS)})")
         if (channel, model) not in out:
             out.append((channel, model))
     return out
@@ -103,7 +103,7 @@ def _fetch(client, url, path):
 
 
 def load_sources(channels, models_json=None, codex_catalog=None, claude_caps=CLAUDE_PLAN_CAPS, timeout=60):
-    """필요한 채널의 원본만 읽는다. {채널: (모델 사전, 출처)}"""
+    """Read only the sources of the channels needed. {channel: (model dict, source)}"""
     channels = set(channels)
     out = {}
     with _http.new_client(timeout) as client:
@@ -112,7 +112,7 @@ def load_sources(channels, models_json=None, codex_catalog=None, claude_caps=CLA
             out["openrouter"] = ({m["id"]: m for m in jsonio.loads(raw)["data"]}, src)
         if "chatgpt-plan" in channels:
             raw, src = _fetch(client, CODEX_CATALOG_URL, codex_catalog)
-            # 숨김 항목(특수 프로그램용)은 일반 계정 경로로 쓰지 않는다.
+            # Hidden entries (special programs) are not used as routes for regular accounts.
             listed = {m["slug"]: m for m in jsonio.loads(raw)["models"] if m.get("visibility") == "list"}
             out["chatgpt-plan"] = (listed, src)
     if "claude-plan" in channels:
@@ -126,14 +126,14 @@ EXTRACT = {"openrouter": extract_caps, "chatgpt-plan": extract_codex_caps, "clau
 
 
 def build(sources, wanted):
-    """(능력 사전, 원본 목록에 없는 '채널:모델' 목록). 없는 모델은 ID 오타이거나 그 채널에서 쓸 수 없는 모델이다."""
+    """(capability dict, list of 'channel:model' entries missing from the source). A missing model is a typo in the ID or a model that channel does not offer."""
     missing = [f"{c}:{m}" for c, m in wanted if m not in sources[c][0]]
     found = [(c, m) for c, m in wanted if m in sources[c][0]]
     return {m: EXTRACT[c](sources[c][0][m]) for c, m in sorted(found, key=lambda x: x[1])}, missing
 
 
 def collect(wanted, collected_at, **source_args):
-    """(능력 문서, 원본 목록에 없는 모델). wanted 는 알려진 채널의 (채널, 모델) 쌍만 담아야 한다."""
+    """(capability document, models missing from the source). wanted must hold only (channel, model) pairs of known channels."""
     sources = load_sources({c for c, _ in wanted}, **source_args)
     caps, missing = build(sources, wanted)
     doc = {"schema": SCHEMA, "collected_at": collected_at,
@@ -157,14 +157,14 @@ app = cliutil.make_app()
 
 @app.command(help=__doc__)
 def main(
-    out: Annotated[pathlib.Path, typer.Option(help="결과 JSON 저장 경로")],
-    model: Annotated[Optional[list[str]], typer.Option(help="수집할 '채널:모델'. 반복 가능")] = None,
-    routes: Annotated[Optional[pathlib.Path], typer.Option(help="경로 레코드 목록 JSON. 쓰인 모델(대체 포함)을 모두 수집")] = None,
-    models_json: Annotated[Optional[pathlib.Path], typer.Option(help="미리 받은 OpenRouter /models 응답. 없으면 공개 API에서 받는다")] = None,
-    codex_catalog: Annotated[Optional[pathlib.Path], typer.Option(help="미리 받은 Codex models.json. 없으면 공개 저장소에서 받는다")] = None,
-    claude_caps: Annotated[pathlib.Path, typer.Option(help="Claude 구독 모델 능력 파일", show_default="core/spec/claude-plan-capabilities.json")] = CLAUDE_PLAN_CAPS,
-    collected_at: Annotated[Optional[str], typer.Option(help="수집일 YYYY-MM-DD. 기본: 오늘")] = None,
-    timeout: Annotated[int, typer.Option(help="요청 제한 시간(초)")] = 60,
+    out: Annotated[pathlib.Path, typer.Option(help="Path to write the result JSON")],
+    model: Annotated[Optional[list[str]], typer.Option(help="'channel:model' to collect. Repeatable")] = None,
+    routes: Annotated[Optional[pathlib.Path], typer.Option(help="Route record list JSON. Collects every model it uses (fallbacks included)")] = None,
+    models_json: Annotated[Optional[pathlib.Path], typer.Option(help="Pre-downloaded OpenRouter /models response. Fetched from the public API if omitted")] = None,
+    codex_catalog: Annotated[Optional[pathlib.Path], typer.Option(help="Pre-downloaded Codex models.json. Fetched from the public repo if omitted")] = None,
+    claude_caps: Annotated[pathlib.Path, typer.Option(help="Claude plan model capability file", show_default="core/spec/claude-plan-capabilities.json")] = CLAUDE_PLAN_CAPS,
+    collected_at: Annotated[Optional[str], typer.Option(help="Collection date YYYY-MM-DD. Default: today")] = None,
+    timeout: Annotated[int, typer.Option(help="Request timeout (seconds)")] = 60,
 ):
     a = cliutil.parse_args(Args, models=model or [], routes=routes, out=out, models_json=models_json,
                            codex_catalog=codex_catalog, claude_caps=claude_caps,
@@ -176,14 +176,14 @@ def main(
     if a.routes:
         wanted += [p for p in wanted_models(jsonio.load_path(a.routes)) if p not in wanted]
     if not wanted:
-        raise typer.BadParameter("--model 또는 --routes 가 필요합니다")
+        raise typer.BadParameter("--model or --routes is required")
     bad = unknown_channels(wanted)
     if bad:
-        raise typer.BadParameter("알 수 없는 채널: " + ", ".join(bad))
+        raise typer.BadParameter("Unknown channel: " + ", ".join(bad))
     doc, missing = collect(wanted, a.collected_at.isoformat(), models_json=a.models_json,
                            codex_catalog=a.codex_catalog, claude_caps=a.claude_caps, timeout=a.timeout)
     if missing:
-        print("원본 목록에 없는 모델: " + ", ".join(missing), file=sys.stderr)
+        print("Models missing from the source: " + ", ".join(missing), file=sys.stderr)
         raise typer.Exit(1)
     a.out.write_text(jsonio.dumps(doc, indent=True, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {a.out}: {len(doc['models'])} models, collected_at={doc['collected_at']}")

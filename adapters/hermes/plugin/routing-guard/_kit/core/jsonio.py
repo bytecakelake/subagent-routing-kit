@@ -1,19 +1,19 @@
-"""JSON 읽기·쓰기 래퍼(orjson). 한 곳에 모아 두어 차이점을 이 파일에서만 관리한다.
+"""JSON read/write wrapper (orjson). Kept in one place so the differences are managed only here.
 
-표준 `json` 과 다른 점(실험으로 확인):
-- 64비트를 넘는 정수를 읽으면 예외 없이 float 로 바뀐다. 이 저장소의 데이터에는 없으며
-  tests/test_jsonio.py 가 명세 파일에서 그런 값이 없음을 검사한다. 외부 입력을 읽을 때는 주의한다.
-- NaN/Infinity 는 읽기 오류, 쓰기는 null.
-- 정수 키, 단독 서로게이트, 64비트 초과 정수를 쓰면 TypeError.
-들여쓰기 출력은 json.dumps(indent=2, ensure_ascii=False) 와 바이트 단위로 같다.
-에이전트 호스트 안으로 복사되어 실행되는 코드(core/eligibility/rules.py와 그 사본)는 외부 패키지에 기대지 않도록 이 모듈을 쓰지 않는다.
+Differences from the standard `json` module (confirmed by experiment):
+- Integers wider than 64 bits are read as float without an error. The repo data has none, and
+  tests/test_jsonio.py checks the data files for such values. Take care when reading external input.
+- NaN/Infinity: an error on read, null on write.
+- Writing integer keys, lone surrogates or integers wider than 64 bits raises TypeError.
+Indented output is byte-identical to json.dumps(indent=2, ensure_ascii=False).
+Code copied into and run inside the agent host (core/eligibility/rules.py and its copies) does not use this module, so it depends on no third-party package.
 """
 import pathlib
 
 import orjson
 
 def loads(data):
-    """str 또는 bytes 를 파싱한다."""
+    """Parse str or bytes."""
     return orjson.loads(data)
 
 
@@ -22,7 +22,7 @@ def load_path(path):
 
 
 def dumps(obj, *, indent=False, sort_keys=False) -> str:
-    """JSON 문자열. indent=True 는 2칸 들여쓰기. 끝에 개행을 붙이지 않는다."""
+    """JSON string. indent=True means 2-space indentation. No trailing newline."""
     option = 0
     if indent:
         option |= orjson.OPT_INDENT_2

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""경로에 고정한 모델 ID 보다 새 버전이 같은 계열에 나왔는지, 또는 고정 모델이 목록에서 사라졌는지 검사한다.
+"""Check whether a newer version in the same family exists for each pinned model ID, or whether a pinned model has disappeared.
 
-공급자는 "항상 최신" 별칭을 주지 않으므로(Claude ID 는 모두 고정 스냅샷, Codex 의 latest 슬러그는 특수
-프로그램용 숨김 항목), 경로는 정확한 ID 로 고정하고 이 검사로 갱신 시점을 알아낸다. 경로는 고치지 않는다.
-입력은 경로 레코드 목록(core/routes.py)이다.
+Vendors offer no "always latest" alias (Claude IDs are all pinned snapshots, and Codex latest slugs are hidden
+entries for special programs), so routes pin exact IDs and this check tells when to update. It never edits routes.
+The input is a route record list (core/routes.py).
 
-계열은 모델 ID 에서 버전 숫자만 뺀 나머지(앞부분과 뒷부분)다. 예: gpt-6.2-sol -> gpt-{v}-sol.
-채널별 비교 대상:
-- openrouter: OpenRouter 공개 모델 목록.
-- chatgpt-plan: Codex 공개 카탈로그 중 목록에 보이고 --chatgpt-plan 플랜에서 쓸 수 있는 모델.
-- claude-plan: OpenRouter 의 anthropic/claude-* 목록을 Claude 고정 ID 형식으로 바꿔 비교한다.
+A family is the model ID with the version number taken out (prefix and suffix). Example: gpt-6.2-sol -> gpt-{v}-sol.
+What each channel is compared against:
+- openrouter: the public OpenRouter model list.
+- chatgpt-plan: models in the public Codex catalog that are list-visible and available on the --chatgpt-plan plan.
+- claude-plan: OpenRouter's anthropic/claude-* list, converted to the pinned Claude ID format.
 
-종료 코드: 0 = 모두 최신, 1 = 새 버전 또는 사라진 모델이 있음(정기 실행에서 알림 조건).
+Exit code: 0 = all current, 1 = a newer version or a missing model exists (the alert condition for scheduled runs).
 
 \b
 python core/catalog/check_latest.py --routes routes.json
@@ -38,7 +38,7 @@ _CLAUDE_GATEWAY = re.compile(r"^anthropic/claude-(?P<fam>[a-z]+)-(?P<major>\d+)(
 
 
 def family(model):
-    """(계열 키, 버전 튜플). 버전을 찾지 못하면 None."""
+    """(family key, version tuple). None if no version is found."""
     m = _CLAUDE_NATIVE.match(model)
     if m:
         ver = (int(m["major"]),) + ((int(m["minor"]),) if m["minor"] else ())
@@ -50,7 +50,7 @@ def family(model):
 
 
 def claude_native_ids(gateway_ids):
-    """anthropic/claude-sonnet-5.5 -> claude-sonnet-5-5. Claude 가 아닌 ID 는 버린다."""
+    """anthropic/claude-sonnet-5.5 -> claude-sonnet-5-5. Non-Claude IDs are dropped."""
     out = []
     for i in gateway_ids:
         m = _CLAUDE_GATEWAY.match(i)
@@ -60,7 +60,7 @@ def claude_native_ids(gateway_ids):
 
 
 def candidates(openrouter_ids, codex_catalog, chatgpt_plan):
-    """채널별 비교 대상 ID 집합."""
+    """Set of IDs to compare against, per channel."""
     codex = {m["slug"] for m in codex_catalog["models"]
              if m.get("visibility") == "list" and chatgpt_plan in (m.get("available_in_plans") or [chatgpt_plan])}
     return {"openrouter": set(openrouter_ids), "chatgpt-plan": codex,
@@ -68,7 +68,7 @@ def candidates(openrouter_ids, codex_catalog, chatgpt_plan):
 
 
 def check(routes, pool):
-    """모델마다 상태를 매긴다: latest / newer / missing / unparsed. 키트가 모르는 채널은 건너뛴다."""
+    """Assign a status per model: latest / newer / missing / unparsed. Channels the kit does not know are skipped."""
     report, seen = [], set()
     for s in routes:
         key = (s.get("channel"), s["model"])
@@ -84,7 +84,7 @@ def check(routes, pool):
         else:
             row["newer"] = sorted((i for i in ids if (f := family(i)) and f[0] == fam[0] and f[1] > fam[1]),
                                   key=lambda i: family(i)[1], reverse=True)
-            # claude-plan 은 게이트웨이 목록으로 존재를 추정할 뿐이라 사라짐은 판정하지 않는다.
+            # claude-plan presence is only inferred from a gateway list, so disappearance is not judged.
             if s["channel"] != "claude-plan" and s["model"] not in ids:
                 row["status"] = "missing"
             else:
@@ -104,7 +104,7 @@ def render(report):
 
 
 def run(routes, chatgpt_plan="plus", models_json=None, codex_catalog=None, timeout=60):
-    """원본을 받아 검사하고 결과를 출력한 뒤 보고서를 돌려준다."""
+    """Fetch the sources, run the check, print the result and return the report."""
     with _http.new_client(timeout) as client:
         raw_or = pathlib.Path(models_json).read_bytes() if models_json else _http.get_bytes(client, MODELS_URL)
         raw_cx = pathlib.Path(codex_catalog).read_bytes() if codex_catalog else _http.get_bytes(client, CODEX_CATALOG_URL)
@@ -133,12 +133,12 @@ app = cliutil.make_app()
 
 @app.command(help=__doc__)
 def main(
-    routes: Annotated[pathlib.Path, typer.Option(help="경로 레코드 목록 JSON")],
-    models_json: Annotated[Optional[pathlib.Path], typer.Option(help="미리 받은 OpenRouter /models 응답")] = None,
-    codex_catalog: Annotated[Optional[pathlib.Path], typer.Option(help="미리 받은 Codex models.json")] = None,
-    chatgpt_plan: Annotated[str, typer.Option(help="ChatGPT 플랜 이름(Codex 카탈로그의 available_in_plans 값)")] = "plus",
-    json_out: Annotated[Optional[pathlib.Path], typer.Option(help="보고서를 JSON 으로도 저장")] = None,
-    timeout: Annotated[int, typer.Option(help="요청 제한 시간(초)")] = 60,
+    routes: Annotated[pathlib.Path, typer.Option(help="Route record list JSON")],
+    models_json: Annotated[Optional[pathlib.Path], typer.Option(help="Pre-downloaded OpenRouter /models response")] = None,
+    codex_catalog: Annotated[Optional[pathlib.Path], typer.Option(help="Pre-downloaded Codex models.json")] = None,
+    chatgpt_plan: Annotated[str, typer.Option(help="ChatGPT plan name (an available_in_plans value in the Codex catalog)")] = "plus",
+    json_out: Annotated[Optional[pathlib.Path], typer.Option(help="Also save the report as JSON")] = None,
+    timeout: Annotated[int, typer.Option(help="Request timeout (seconds)")] = 60,
 ):
     a = cliutil.parse_args(Args, routes=routes, models_json=models_json, codex_catalog=codex_catalog,
                            chatgpt_plan=chatgpt_plan, json_out=json_out, timeout=timeout)

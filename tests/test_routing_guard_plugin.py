@@ -1,6 +1,6 @@
-"""routing-guard 플러그인의 Hermes 연결부(register → pre_tool_call 훅)를 검사한다.
+"""Tests the routing-guard plugin's Hermes wiring (register -> pre_tool_call hook).
 
-Hermes 를 띄우지 않고, 훅이 받는 인자와 설정 로더만 흉내 내어 배선이 맞는지 확인한다.
+Hermes is not started; only the hook's arguments and the config loader are mimicked to check the wiring.
 """
 import importlib.util
 import json
@@ -79,7 +79,7 @@ class PluginWiringTest(unittest.TestCase):
         self.assertIn("effort_cannot_disable", result["message"])
 
     def test_broken_guard_fails_open(self):
-        self.config = None  # load_config_readonly 가 None 을 돌려주는 상황
+        self.config = None  # the case where load_config_readonly returns None
         sys.modules["hermes_cli.config"].load_config_readonly = lambda: None
         self.assertIsNone(self.hook("delegate_task", {"tasks": [{"goal": "x", "option": "F-Astra-Deep"}]}))
 

@@ -1,13 +1,13 @@
-"""자식 에이전트 보고(출력 계약) 검증. pydantic 모델이 런타임 검증기이다.
+"""Validation of child agent reports (the output contract). The pydantic model is the runtime validator.
 
-원본 계약은 core/spec/output-contract.schema.json 이다. 위임 도구에 넘기는 JSON Schema 는 이 파일을
-그대로 쓰고, 이 모듈은 같은 판정을 내리는 모델을 코드로 유지한다. 둘이 어긋나지 않도록
-tests/test_output_contract.py 가 필드·필수·열거값 일치와 판정 일치(jsonschema 가 있을 때)를 검사한다.
+The source contract is core/spec/output-contract.schema.json. The JSON Schema passed to the delegation tool is that file
+as is; this module keeps a model in code that reaches the same verdicts. To keep the two from drifting,
+tests/test_output_contract.py checks that fields, required keys and enums match, and that verdicts agree (when jsonschema is installed).
 
-모델을 스키마에서 생성하지 않는 이유: pydantic 이 생성한 스키마에는 조건부 규칙(completed 는 증거 필요,
-partial/blocked 는 미해결 필요)이 들어가지 않는다. 그 스키마로 검증하면 규칙이 사라진다.
-strict 모드를 쓰는 이유: 기본(lax) 모드는 "5"를 5로, True를 1로 바꿔 통과시킨다.
-검증을 통과해도 증거나 산출물의 사실 여부는 확인되지 않는다. 그것은 부모가 따로 검증한다.
+Why the model is not generated from the schema: a pydantic-generated schema drops the conditional rules (completed needs
+evidence, partial/blocked need unresolved items). Validating with that schema would lose the rules.
+Why strict mode: the default (lax) mode coerces "5" to 5 and True to 1 and lets them pass.
+Passing validation does not establish that the evidence or artifacts are true; the parent verifies that separately.
 """
 import pathlib
 from typing import Annotated, Literal
@@ -31,7 +31,7 @@ class Evidence(BaseModel):
 class Report(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     status: Literal["completed", "partial", "blocked"]
-    # Optional 이 아니다: 생략은 허용하되 명시적 null 은 스키마(type: string)와 같이 거부한다.
+    # Not Optional: omission is allowed, but an explicit null is rejected, as in the schema (type: string).
     end: Literal[END_VALUES] = None  # type: ignore[assignment]
     result: NonEmpty
     evidence: list[Evidence]
@@ -43,14 +43,14 @@ class Report(BaseModel):
     @model_validator(mode="after")
     def _conditional_rules(self):
         if self.status == "completed" and not self.evidence:
-            raise ValueError("completed 는 evidence 가 1개 이상이어야 합니다")
+            raise ValueError("completed requires at least one evidence item")
         if self.status in ("partial", "blocked") and not self.unresolved:
-            raise ValueError(f"{self.status} 는 unresolved 가 1개 이상이어야 합니다")
+            raise ValueError(f"{self.status} requires at least one unresolved item")
         return self
 
 
 def load_schema():
-    """위임 도구에 넘기거나 검토할 JSON Schema 를 읽는다. validate() 는 이 파일을 읽지 않는다."""
+    """Read the JSON Schema to pass to the delegation tool or to review. validate() does not read this file."""
     return jsonio.load_path(SCHEMA_PATH)
 
 
@@ -62,7 +62,7 @@ def _path(loc):
 
 
 def validate(instance):
-    """위반 목록을 반환한다. 빈 목록이면 통과."""
+    """Return the list of violations. An empty list means it passes."""
     try:
         Report.model_validate(instance)
     except ValidationError as e:

@@ -1,6 +1,6 @@
-"""CLI(typer) 동작 테스트. 값 검증은 pydantic 모델이 맡으므로 위반 입력이 종료 코드 2로 거부되는지 확인한다.
+"""CLI (typer) behavior tests. pydantic models validate the values, so check that violating input is rejected with exit code 2.
 
-외부 네트워크와 실제 Hermes 설정을 쓰지 않는다(--apply 경로는 실행하지 않는다).
+No external network and no real Hermes config (the --apply path is not executed).
 """
 import json
 import pathlib
@@ -57,7 +57,7 @@ class InspectEndpointsValidation(TempDirCase):
         both = self.call("--ids", "a/b", "--from-routes", str(specs), "--out", out)
         for r in (none, both):
             self.assertEqual(r.exit_code, 2, r.output)
-            self.assertIn("정확히 하나", r.output)
+            self.assertIn("exactly one", r.output)
 
     def test_ids_must_not_contain_whitespace(self):
         r = self.call("--ids", "a b", "--out", str(self.tmp / "o.json"))
@@ -77,7 +77,7 @@ class InspectEndpointsValidation(TempDirCase):
         self.assertIn(str(missing), r.output)
 
     def test_space_separated_ids_are_not_supported(self):
-        # 이전(argparse)에는 --ids a b c 가 통과했다. 이제 옵션을 반복해야 한다.
+        # Before (argparse), --ids a b c passed. Now the option must be repeated.
         r = self.call("--ids", "a/b", "c/d", "--out", str(self.tmp / "o.json"))
         self.assertEqual(r.exit_code, 2)
         self.assertIn("c/d", r.output)
@@ -208,7 +208,7 @@ class SyncCli(TempDirCase):
 
 
     def test_one_source_feeds_both_the_guard_and_the_kit(self):
-        # 회귀: 사전으로 만들면 같은 원본 키가 겹쳐 가드 사본이 동기화에서 빠졌다.
+        # Regression: as a dict, the duplicate source key dropped the guard copy from the sync.
         dsts = [dst for _, dst in sync_plugin.MAPPING]
         for name in ("capabilities.json", "eligibility_rules.py"):
             self.assertIn(sync_plugin.PLUGIN / name, dsts)
@@ -274,8 +274,8 @@ class ApplyCli(TempDirCase):
         with mock.patch.object(apply_model_map, "hermes_exe", side_effect=AssertionError("must not run")):
             r = self.call()
         self.assertEqual(r.exit_code, 0, r.output)
-        self.assertIn("검사 통과", r.output)
-        self.assertIn("아무것도 쓰지 않았습니다", r.output)
+        self.assertIn("Check passed", r.output)
+        self.assertIn("Nothing was written", r.output)
 
     def test_short_flags_are_accepted(self):
         self.assertEqual(self.call("-p", "biser", "-y").exit_code, 0)
@@ -295,7 +295,7 @@ class ApplyCli(TempDirCase):
 
 
 class ApplyModelMapApplyPath(TempDirCase):
-    """--apply 이하의 경로를 hermes 호출을 가짜로 대체해 검증한다(실제 설정과 실행 파일은 건드리지 않는다)."""
+    """Test the --apply path with the hermes calls faked (the real config and executable are never touched)."""
 
     def setUp(self):
         super().setUp()
@@ -335,7 +335,7 @@ class ApplyModelMapApplyPath(TempDirCase):
         self.assertEqual(len(self.backups()), 1)
         self.assertEqual(self.backups()[0].read_text(encoding="utf-8"), "existing: true\n")
         self.assertEqual([c[1] for c in self.calls].count(("config", "set")), 2)
-        self.assertIn("적용 완료", r.output)
+        self.assertIn("Applied:", r.output)
 
     def test_backup_follows_the_hermes_layout_and_leaves_nothing_beside_config(self):
         self.assertEqual(self.apply().exit_code, 0)
@@ -358,7 +358,7 @@ class ApplyModelMapApplyPath(TempDirCase):
         self.apply()
         self.assertEqual(len(self.backups()), apply_model_map.BACKUP_KEEP)
         self.assertEqual(self.backups()[0].read_text(encoding="utf-8"), "existing: true\n")
-        self.assertTrue((root / "config.yaml.good.20260101-000000").exists())  # Hermes 의 백업은 건드리지 않는다
+        self.assertTrue((root / "config.yaml.good.20260101-000000").exists())  # Hermes' own backups are left alone
 
     def test_legacy_sibling_backups_move_into_the_backup_dir(self):
         self.write("config.yaml.before-model-map-20261102-190801", "legacy\n")
@@ -366,18 +366,18 @@ class ApplyModelMapApplyPath(TempDirCase):
         self.apply()
         self.assertFalse((self.tmp / "config.yaml.before-model-map-20261102-190801").exists())
         self.assertIn("config.yaml.model-map.20261102-190801", [p.name for p in self.backups()])
-        self.assertTrue((self.tmp / "config.yaml.bak-my-note").exists())  # 사용자가 직접 만든 사본은 그대로
+        self.assertTrue((self.tmp / "config.yaml.bak-my-note").exists())  # copies the user made by hand stay as they are
 
     def test_set_failure_stops_after_the_first_call_and_points_to_the_backup(self):
         r = self.apply(fail_set=True)
         self.assertEqual(r.exit_code, 1)
         self.assertEqual([c[1] for c in self.calls].count(("config", "set")), 1)
-        self.assertIn("백업으로 되돌리십시오", r.output)
+        self.assertIn("Restore from the backup", r.output)
 
     def test_readback_mismatch_exits_nonzero(self):
         r = self.apply(readback=False)
         self.assertEqual(r.exit_code, 1)
-        self.assertIn("read-back 불일치", r.output)
+        self.assertIn("read-back mismatch", r.output)
 
     def test_restart_with_yes_runs_and_reports(self):
         r = self.apply("--restart", "-y")
@@ -387,13 +387,13 @@ class ApplyModelMapApplyPath(TempDirCase):
     def test_restart_failure_exits_nonzero(self):
         r = self.apply("--restart", "-y", fail_restart=True)
         self.assertEqual(r.exit_code, 1)
-        self.assertIn("재시작 확인에 실패", r.output)
+        self.assertIn("Could not confirm the restart", r.output)
 
     def test_restart_without_confirmation_is_skipped(self):
-        r = self.apply("--restart")  # 입력이 비어 있으면(EOF) 재시작하지 않는다
+        r = self.apply("--restart")  # empty input (EOF) means no restart
         self.assertEqual(r.exit_code, 0, r.output)
         self.assertNotIn(("", ("gateway", "restart")), self.calls)
-        self.assertIn("재시작을 생략했습니다", r.output)
+        self.assertIn("Restart skipped", r.output)
 
     def test_profile_is_passed_to_every_hermes_call(self):
         self.apply("-p", "biser")

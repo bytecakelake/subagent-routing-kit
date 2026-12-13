@@ -1,4 +1,4 @@
-"""core.jsonio(orjson) 와 표준 json 의 동등성, 알려진 차이에 대한 안전망."""
+"""Safety net for equivalence between core.jsonio (orjson) and the standard json module, and for their known differences."""
 import json
 import pathlib
 import unittest
@@ -35,7 +35,7 @@ class Equivalence(unittest.TestCase):
                          json.dumps(obj, indent=2, ensure_ascii=False, sort_keys=True))
 
     def test_generated_capabilities_format_is_stable(self):
-        # build_capabilities 가 쓰는 형식(정렬, 2칸 들여쓰기, 끝 개행)으로 다시 써도 저장된 파일과 같아야 한다.
+        # Rewriting in build_capabilities' format (sorted, 2-space indent, trailing newline) must reproduce the stored file.
         p = ROOT / "core" / "spec" / "model-capabilities.json"
         doc = json.loads(p.read_text(encoding="utf-8"))
         self.assertEqual(jsonio.dumps(doc, indent=True, sort_keys=True) + "\n", p.read_text(encoding="utf-8"))
@@ -45,7 +45,7 @@ class Equivalence(unittest.TestCase):
 
 
 class KnownDifferences(unittest.TestCase):
-    """orjson 이 표준 json 과 다르게 동작하는 점. 바뀌면(업그레이드 등) 알아챌 수 있게 고정한다."""
+    """Where orjson behaves differently from the standard json module. Pinned so that a change (an upgrade, say) gets noticed."""
 
     def test_huge_integer_is_silently_a_float_on_read(self):
         v = jsonio.loads("123456789012345678901234567890")
@@ -57,12 +57,12 @@ class KnownDifferences(unittest.TestCase):
                 jsonio.dumps(bad)
 
     def test_nan_literal_is_rejected_on_read(self):
-        with self.assertRaises(json.JSONDecodeError):  # orjson 의 오류는 표준 json 의 오류 하위 클래스
+        with self.assertRaises(json.JSONDecodeError):  # orjson's error is a subclass of the standard json error
             jsonio.loads("[NaN]")
 
 
 class RepoDataIsSafeForOrjson(unittest.TestCase):
-    """위 차이 중 읽기 쪽 위험(큰 정수의 무음 변환)이 저장소 데이터에 없음을 보장한다."""
+    """Ensures the read-side risk above (silent conversion of large integers) does not occur in the repo data."""
 
     def test_no_integer_beyond_64_bit_in_repo_json(self):
         for p in JSON_FILES:

@@ -1,7 +1,7 @@
-"""routing-guard 플러그인의 `hermes routing-kit` 명령 배선을 검사한다.
+"""Tests the wiring of the routing-guard plugin's `hermes routing-kit` command.
 
-Hermes 를 띄우지 않고 Hermes 가 플러그인 명령을 붙이는 방식(hermes_cli/main.py 의
-_attach_plugin_cli_command: add_parser → setup_fn → set_defaults(func=handler))을 그대로 흉내 낸다.
+Hermes is not started; the test mimics exactly how Hermes attaches plugin commands (in hermes_cli/main.py,
+_attach_plugin_cli_command: add_parser -> setup_fn -> set_defaults(func=handler)).
 """
 import argparse
 import importlib.util
@@ -102,9 +102,9 @@ class Dispatch(unittest.TestCase):
             argv = CLI.build_argv(name, ["--x"], None)
             self.assertEqual(argv[:2], [sys.executable, str(CLI.KIT / rel)], name)
             self.assertEqual(argv[2:], ([sub] if sub else []) + ["--x"], name)
-            self.assertTrue((CLI.KIT / rel).is_file(), f"{rel} 사본 없음: sync_plugin.py 실행")
+            self.assertTrue((CLI.KIT / rel).is_file(), f"{rel} copy missing: run sync_plugin.py")
 
-    @unittest.skipUnless(importlib.util.find_spec("typer"), "typer 없음(플러그인 경로만 검사하는 실행)")
+    @unittest.skipUnless(importlib.util.find_spec("typer"), "typer not installed (a run that checks the plugin path only)")
     def test_map_commands_reach_the_matching_routing_kit_subcommand(self):
         from typer.main import get_command
 

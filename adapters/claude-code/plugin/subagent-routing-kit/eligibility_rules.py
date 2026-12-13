@@ -1,10 +1,10 @@
-"""하드 규칙 판정기: 경로의 자격·금지 조건을 코드로 확정한다. 표준 라이브러리만 사용.
+"""Hard-rule judge: settles route eligibility and prohibitions in code. Standard library only.
 
-신경망 추천이나 부모 판단이 이 판정을 우회하지 못한다. 이 모듈은 특정 에이전트 프레임워크를 모른다.
-등록된 경로 목록과 모델 능력은 어댑터와 카탈로그가 주입한다.
+Neither a neural recommendation nor the parent's judgment can bypass this verdict. This module knows no specific agent
+framework; adapters and catalogs inject the registered routes and model capabilities.
 
-판정은 "후보를 거르는 일"까지다. 남은 후보 중 무엇을 고를지, 애매한 건을 어떻게 처리할지는
-부모의 몫이다(docs/hybrid-routing-design.md).
+The verdict stops at filtering candidates. Choosing among the remaining candidates and handling ambiguous cases
+is the parent's job (docs/hybrid-routing-design.md).
 """
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ import posixpath
 from dataclasses import dataclass
 from typing import Iterable, Mapping, Optional
 
-# 이 프로젝트에서 실제 지원이 확인된 속도 단계는 normal 뿐이다. 다른 값은 근거와 함께 명시적으로 허용해야 한다.
+# normal is the only speed tier whose support this project has confirmed. Other values must be allowed explicitly, with evidence.
 DEFAULT_SERVICE_TIERS = frozenset({"normal"})
 
-# --- 위반 코드 (상세 값이 붙는 코드는 "코드:값" 형식) -----------------------------------------
+# --- Violation codes (codes with a detail value use the "code:value" form) -----------------------------------------
 ROUTE_NOT_REGISTERED = "route_not_registered"
 UNKNOWN_MODEL = "unknown_model"
 EFFORT_IMPLICIT = "effort_implicit"
@@ -30,9 +30,9 @@ MODALITY_UNSUPPORTED = "modality_unsupported"
 TOOLS_UNSUPPORTED = "tools_unsupported"
 CONTEXT_EXCEEDED = "context_exceeded"
 LONG_CONTEXT_SURCHARGE = "long_context_surcharge"
-# --- 경고 코드 (거부하지 않고 부모에게 알린다) ----------------------------------------------
+# --- Warning codes (not rejected; reported to the parent) ----------------------------------------------
 WARN_LENGTH_UNKNOWN = "input_length_unknown_surcharge_risk"
-# --- 결정 상태 ---------------------------------------------------------------------------
+# --- Decision states ---------------------------------------------------------------------------
 ELIGIBLE = "eligible"
 NEEDS_PARENT = "needs_parent"
 NEEDS_APPROVAL = "needs_approval"
@@ -46,7 +46,7 @@ class ModelCaps:
     supports_tools: bool
     supports_reasoning: bool
     reasoning_mandatory: bool
-    supported_efforts: Optional[tuple]  # None = 강도 선택 목록 미공개
+    supported_efforts: Optional[tuple]  # None = selectable effort list not published
     long_context_surcharge_tokens: Optional[int]
     free: bool
 
@@ -68,18 +68,18 @@ class ModelCaps:
 
 @dataclass(frozen=True)
 class Route:
-    """부모가 호출할 수 있게 등록된 모델·추론 강도·속도 조합."""
+    """A model + reasoning effort + speed combination registered for the parent to call."""
     name: str
     model: str
-    reasoning_effort: Optional[str]  # None = 명시하지 않음(상속). 이 정책은 명시를 요구한다
+    reasoning_effort: Optional[str]  # None = not specified (inherited). This policy requires it to be explicit
     service_tier: Optional[str]
-    fallback_routes: tuple = ()  # 실패 시 넘어가는 경로 이름
+    fallback_routes: tuple = ()  # route names to fall back to on failure
 
 
 @dataclass(frozen=True)
 class Task:
     id: str
-    input_tokens: Optional[int] = None  # None = 모름
+    input_tokens: Optional[int] = None  # None = unknown
     needs_modalities: frozenset = frozenset({"text"})
     needs_tools: bool = False
     allow_long_context_surcharge: bool = False
@@ -94,9 +94,9 @@ class Decision:
     task_id: str
     status: str
     eligible: tuple
-    rejected: Mapping  # 경로 이름 -> 위반 코드 튜플
-    warnings: Mapping  # 경로 이름 -> 경고 코드 튜플
-    flags: tuple  # 예: independent_review
+    rejected: Mapping  # route name -> tuple of violation codes
+    warnings: Mapping  # route name -> tuple of warning codes
+    flags: tuple  # e.g. independent_review
 
 
 def load_capabilities(path) -> dict:
@@ -106,7 +106,7 @@ def load_capabilities(path) -> dict:
 
 def route_violations(route: Route, caps: Mapping, routes_by_name: Mapping,
                      allowed_service_tiers: Iterable = DEFAULT_SERVICE_TIERS) -> list:
-    """작업과 무관하게 경로 자체가 위반하는 규칙."""
+    """Rules the route itself violates, regardless of the task."""
     c = caps.get(route.model)
     if c is None:
         return [UNKNOWN_MODEL]
@@ -127,14 +127,14 @@ def route_violations(route: Route, caps: Mapping, routes_by_name: Mapping,
         for fb in route.fallback_routes:
             target = routes_by_name.get(fb)
             tc = caps.get(target.model) if target else None
-            if tc is None or not tc.free:  # 알 수 없는 폴백도 유료로 간주한다
+            if tc is None or not tc.free:  # an unknown fallback is treated as paid too
                 out.append(FREE_TO_PAID_FALLBACK)
                 break
     return out
 
 
 def task_violations(task: Task, route: Route, caps: Mapping):
-    """작업 조건과 경로의 충돌. (위반 목록, 경고 목록)을 돌려준다."""
+    """Conflicts between the task's conditions and the route. Returns (violations, warnings)."""
     c = caps.get(route.model)
     if c is None:
         return [], []
@@ -157,7 +157,7 @@ def task_violations(task: Task, route: Route, caps: Mapping):
 
 def evaluate(task: Task, routes: Iterable, caps: Mapping, *, registered: Iterable,
              allowed_service_tiers: Iterable = DEFAULT_SERVICE_TIERS) -> Decision:
-    """후보 경로를 하드 규칙으로 거른다. registered 는 어댑터가 알려 주는 현재 등록된 경로 이름이다."""
+    """Filter candidate routes by the hard rules. registered holds the currently registered route names reported by the adapter."""
     routes = list(routes)
     registered = set(registered)
     by_name = {r.name: r for r in routes}
@@ -173,7 +173,7 @@ def evaluate(task: Task, routes: Iterable, caps: Mapping, *, registered: Iterabl
             rejected[r.name] = tuple(reasons)
         else:
             eligible.append(r.name)
-    # 위험 신호는 검토를 추가할 뿐 어떤 규칙도 해제하지 않는다.
+    # A risk signal only adds review; it never lifts a rule.
     flags = ("independent_review",) if task.high_risk else ()
     if task.requires_approval and not task.approved:
         status = NEEDS_APPROVAL
@@ -185,15 +185,15 @@ def evaluate(task: Task, routes: Iterable, caps: Mapping, *, registered: Iterabl
 
 
 def _parts(path: str) -> tuple:
-    """경로를 정규화해 구성 요소로 나눈다. 저장소 전체('.', '/')는 빈 튜플이며 모든 경로와 겹친다."""
+    """Normalize a path and split it into components. The whole repo ('.', '/') is the empty tuple and overlaps every path."""
     p = posixpath.normpath(path.replace("\\", "/"))
     return tuple(x for x in p.split("/") if x not in ("", "."))
 
 
 def scopes_overlap(a: Iterable, b: Iterable) -> bool:
-    """쓰기 범위가 겹치는지. 같은 경로이거나 한쪽이 다른 쪽의 상위 디렉터리면 겹친다.
+    """Whether two write scopes overlap: they do if the paths are equal or one is an ancestor directory of the other.
 
-    범위가 비어 있으면(쓰기 없음) 겹치지 않는다. 경로는 같은 기준 디렉터리에 대한 상대 경로로 통일해서 넘긴다.
+    An empty scope (no writes) overlaps nothing. Pass paths relative to the same base directory.
     """
     pa = [_parts(x) for x in a]
     pb = [_parts(x) for x in b]
@@ -208,9 +208,9 @@ def scopes_overlap(a: Iterable, b: Iterable) -> bool:
 
 
 def plan_write_stages(tasks: Iterable) -> list:
-    """쓰기 범위가 겹치는 작업을 서로 다른 단계로 나눈다. 같은 단계의 작업은 병렬로 실행해도 된다.
+    """Put tasks with overlapping write scopes into different stages. Tasks in the same stage may run in parallel.
 
-    쓰기 범위가 비어 있는 작업은 충돌하지 않는다. 입력 순서를 보존해 결과가 결정적이다.
+    Tasks with an empty write scope never conflict. Input order is preserved, so the result is deterministic.
     """
     stages: list = []
     for t in tasks:

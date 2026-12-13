@@ -20,7 +20,7 @@ description: >
 requires_hermes: ">=0.22.5"
 provides_tools: []
 provides_hooks: [pre_tool_call]
-# `hermes routing-kit` 의 스크립트용. 가드(훅)는 표준 라이브러리만 쓴다. 저장소 requirements.txt 와 같아야 한다.
+# For the `hermes routing-kit` scripts. The guard (hook) uses the standard library only. Must equal the repo's requirements.txt.
 python_dependencies:
   - "orjson>=3.13,<4"
   - "httpx>=0.28,<1"

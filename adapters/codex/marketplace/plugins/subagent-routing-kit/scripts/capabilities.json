@@ -3,7 +3,7 @@
   "source": {
     "codex_version": "0.169.0",
     "command": "codex debug models --bundled",
-    "note": "CLI 번들 카탈로그의 사본. 계정별 노출·서버측 변경과 같다고 보장하지 않는다."
+    "note": "Copy of the catalog bundled with the CLI. Not guaranteed to match what an account sees or later server-side changes."
   },
   "excluded_hidden": [
     "codex-auto-review",

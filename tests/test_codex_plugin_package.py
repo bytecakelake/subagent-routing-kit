@@ -1,7 +1,7 @@
-"""Codex 플러그인 패키지(매니페스트·훅 설정·마켓플레이스·동기화·스냅샷)를 검사한다.
+"""Check the Codex plugin package (manifests, hook config, marketplace, sync, snapshot).
 
-CODEX_BIN 환경변수에 실제 codex 실행 파일을 주면 별도 HOME/CODEX_HOME 에서 로컬 마켓플레이스 add 와
-plugin add 를 실제로 수행한다(선택 검사, 사용자 인증·비밀을 쓰지 않는다). 없으면 그 검사만 건너뛴다.
+With a real codex executable in CODEX_BIN, actually run local marketplace add and plugin add in a separate
+HOME/CODEX_HOME (optional check; uses no user credentials or secrets). Without it, only that check is skipped.
 """
 import ast
 import json
@@ -34,7 +34,7 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(m["description"])
         self.assertEqual(m["skills"], "./skills/")
         self.assertTrue((PLUGIN / "skills" / "subagent-orchestration" / "SKILL.md").is_file())
-        # hooks 를 매니페스트에 적으면 hooks/hooks.json 기본 탐색을 대체한다. 어느 쪽이든 가리키는 파일은 있어야 한다.
+        # hooks in the manifest replaces the default hooks/hooks.json lookup. Either way, the file it points to must exist.
         hooks = m.get("hooks")
         if hooks is not None:
             for ref in ([hooks] if isinstance(hooks, str) else hooks):
@@ -46,7 +46,7 @@ class ManifestTest(unittest.TestCase):
         front = re.match(r"^---\n(.*?)\n---\n", text, re.S).group(1)
         self.assertRegex(front, r"(?m)^name: subagent-orchestration$")
         self.assertRegex(front, r"(?m)^description: .+")
-        # 강제한다고 주장하지 않는다
+        # do not claim enforcement
         self.assertNotRegex(text.lower(), r"guarantee|always enforced|enforces every")
 
 
@@ -55,7 +55,7 @@ class HooksConfigTest(unittest.TestCase):
         self.cfg = read_json(PLUGIN / "hooks" / "hooks.json")
 
     def test_top_level_hooks_wrapper(self):
-        # 이벤트 이름이 최상위에 바로 오면 Codex 가 훅으로 읽지 않는다. 반드시 "hooks" 래퍼 안에 둔다.
+        # Codex does not read event names at the top level as hooks. They must sit inside the "hooks" wrapper.
         self.assertIn("hooks", self.cfg)
         self.assertNotIn("PreToolUse", self.cfg)
         self.assertEqual(set(self.cfg["hooks"]), {"PreToolUse"})
@@ -75,7 +75,7 @@ class HooksConfigTest(unittest.TestCase):
         self.assertIn("${PLUGIN_ROOT}/scripts/guard_hook.py", hook["command"])
         self.assertTrue((PLUGIN / "scripts" / "guard_hook.py").is_file())
         self.assertIsInstance(hook["timeout"], int)
-        self.assertNotIn("async", hook)  # 비동기 훅은 차단할 수 없다
+        self.assertNotIn("async", hook)  # an async hook cannot block
 
 
 class MarketplaceTest(unittest.TestCase):
@@ -112,7 +112,7 @@ class SyncTest(unittest.TestCase):
     def test_copies_match_sources(self):
         try:
             from adapters.codex import sync_plugin
-        except ImportError as exc:  # typer 미설치
+        except ImportError as exc:  # typer not installed
             self.skipTest(str(exc))
         drift = [dst.relative_to(ROOT).as_posix() for src, dst in sync_plugin.MAPPING.items()
                  if not dst.exists() or dst.read_bytes() != src.read_bytes()]
@@ -143,7 +143,7 @@ class SnapshotTest(unittest.TestCase):
             caps = ModelCaps.from_dict(slug, entry)
             self.assertTrue(caps.supported_efforts, slug)
             self.assertNotIn("none", caps.supported_efforts, slug)
-            self.assertIsNone(caps.long_context_surcharge_tokens, slug)  # 카탈로그에 없다 -> 모름
+            self.assertIsNone(caps.long_context_surcharge_tokens, slug)  # not in the catalog -> unknown
             self.assertFalse(caps.free, slug)
 
     def test_hidden_models_are_excluded_and_listed(self):
@@ -186,9 +186,9 @@ class CollectCapabilitiesTest(unittest.TestCase):
             self.build(bad, codex_version="1", collected_at="2026-01-02")
 
 
-@unittest.skipUnless(os.environ.get("CODEX_BIN"), "CODEX_BIN 이 없어 실제 Codex CLI 설치 검사를 건너뜀")
+@unittest.skipUnless(os.environ.get("CODEX_BIN"), "CODEX_BIN not set; skipping the real Codex CLI install check")
 class RealCodexInstallTest(unittest.TestCase):
-    """실제 CLI 로 로컬 마켓플레이스 add + plugin add 를 격리된 HOME/CODEX_HOME 에서 수행한다."""
+    """Run local marketplace add + plugin add with the real CLI in an isolated HOME/CODEX_HOME."""
 
     def test_marketplace_add_and_plugin_add(self):
         codex = os.environ["CODEX_BIN"]
@@ -213,19 +213,19 @@ class RealCodexInstallTest(unittest.TestCase):
                         "skills/subagent-orchestration/SKILL.md"):
                 self.assertTrue((root / rel).is_file(), rel)
 
-            # 런타임이 훅을 찾는지: app-server 의 hooks/list. 설치만으로는 신뢰되지 않아야 한다.
+            # Whether the runtime finds the hook: app-server hooks/list. Installing alone must not make it trusted.
             hook = self._discovered_hook(codex, env)
             self.assertEqual(hook["source"], "plugin")
             self.assertEqual(hook["eventName"], "preToolUse")
             self.assertEqual(hook["matcher"], "spawn_agent|Agent")
             self.assertEqual(hook["trustStatus"], "untrusted")
             self.assertTrue(hook["enabled"] and not hook["isManaged"])
-            self.assertIn(str(root), hook["command"])  # ${PLUGIN_ROOT} 가 설치 경로로 풀렸다
+            self.assertIn(str(root), hook["command"])  # ${PLUGIN_ROOT} expanded to the install path
 
-            # 런타임이 풀어 준 명령을 그대로(셸로) 실행해 설치본이 동작하는지 본다. 신뢰 승인·모델 호출은 하지 않는다.
+            # Run the command the runtime expanded, as is (through a shell), to see the install works. No trust approval or model calls.
             stdin = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "spawn_agent", "cwd": tmp,
                                 "tool_input": {"message": "m", "model": "nope-9", "reasoning_effort": "low"}})
-            # shell=True 는 Codex 가 쓰는 방식(문자열 명령)을 재현하려는 것이며, 명령은 이 저장소의 hooks.json 에서 온다.
+            # shell=True reproduces how Codex runs it (a string command); the command comes from this repo's hooks.json.
             r = subprocess.run(hook["command"], shell=True, input=stdin, capture_output=True, text=True,
                                env={**env, "PLUGIN_ROOT": str(root)}, timeout=60)
             self.assertEqual(r.returncode, 0, r.stderr)

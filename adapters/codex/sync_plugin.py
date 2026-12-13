@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""core 의 판정기·정책과 Codex 능력 스냅샷을 Codex 플러그인 폴더로 복사한다.
+"""Copy core's judge and policy and the Codex capability snapshot into the Codex plugin folder.
 
-플러그인은 설치되는 사본이라 저장소 밖에서 core/ 를 읽을 수 없다. 이 스크립트가 사본을 만들고,
---check 는 사본이 원본과 다르면 비정상 종료한다(파일은 건드리지 않는다).
+The plugin is installed as a copy and cannot read core/ outside the repo. This script makes the copies;
+--check exits non-zero if a copy differs from its source (without touching files).
 
-  python adapters/codex/sync_plugin.py          # 복사
-  python adapters/codex/sync_plugin.py --check  # 일치 여부만 검사
+  python adapters/codex/sync_plugin.py          # copy
+  python adapters/codex/sync_plugin.py --check  # only check that the copies match
 """
 import pathlib
 import sys
@@ -14,7 +14,7 @@ from typing import Annotated
 import typer
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))  # 스크립트로 직접 실행해도 core 를 import 할 수 있게 한다
+sys.path.insert(0, str(ROOT))  # lets core be imported when run directly as a script
 
 from core import cliutil  # noqa: E402
 
@@ -35,7 +35,7 @@ app = cliutil.make_app()
 
 @app.command(help=__doc__)
 def main(
-    check: Annotated[bool, typer.Option("--check", help="복사하지 않고 일치 여부만 검사")] = False,
+    check: Annotated[bool, typer.Option("--check", help="Only check that the copies match; copy nothing")] = False,
 ):
     drift = []
     for src, dst in MAPPING.items():
@@ -51,7 +51,7 @@ def main(
         if drift:
             print("DRIFT:", *drift, sep="\n  ")
             raise typer.Exit(1)
-        print("OK: Codex 플러그인 사본이 원본과 일치")
+        print("OK: Codex plugin copies match their sources")
         return
     print("updated:" if drift else "already in sync", *drift, sep="\n  " if drift else "")
 

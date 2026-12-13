@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""설치된 Hermes 가 모델맵을 의도대로 해석하는지 오프라인으로 검사한다.
+"""Check offline that the installed Hermes interprets the model map as intended.
 
-추론 호출을 하지 않는다. 설치된 Hermes 소스의 변환 함수를 수정 없이 실행한다.
-Hermes 소스 경로가 필요하다: --hermes-home 또는 환경 변수 HERMES_HOME
-(<hermes-home>/hermes-agent, <hermes-home>/plugins/advanced-delegation/model_map.py 를 사용)
+Makes no inference calls. Runs the conversion functions of the installed Hermes source unmodified.
+Needs the Hermes source location: --hermes-home or the HERMES_HOME environment variable
+(uses <hermes-home>/hermes-agent and <hermes-home>/plugins/advanced-delegation/model_map.py)
 
 \b
 python adapters/hermes/validate_installed.py --hermes-home /hermes-home [--file map.json] [--out installed-probes.json]
-(--file 이 없으면 그 홈의 config.yaml 에 있는 지금 모델맵을 쓴다)
+(without --file, the current model map in that home's config.yaml is used)
 
-이 검사는 설치된 버전에 의존한다. 버전이 바뀌면 다시 실행해야 하며, 통과가 실제 호출 성공을 뜻하지는 않는다.
+This check depends on the installed version. Re-run it when the version changes; passing does not mean real calls succeed.
 """
 import ast
 import json
@@ -24,7 +24,7 @@ import typer
 from pydantic import DirectoryPath, FilePath
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))  # 스크립트로 직접 실행해도 core 를 import 할 수 있게 한다
+sys.path.insert(0, str(ROOT))  # lets core be imported when run directly as a script
 
 from adapters.hermes.model_map import read_map  # noqa: E402
 from core import cliutil  # noqa: E402
@@ -34,7 +34,7 @@ PLUGIN_FUNCS = {"_warn_once", "_text", "_entry_problem", "configured_options"}
 
 
 def load_plugin_parser(model_map_py):
-    """플러그인 전체를 import 하지 않고(선택 의존성 때문에) 옵션 파서 함수만 원문 그대로 컴파일한다."""
+    """Compile only the option parser functions verbatim instead of importing the whole plugin (it has optional dependencies)."""
     tree = ast.parse(pathlib.Path(model_map_py).read_text(encoding="utf-8"))
     body = []
     for n in tree.body:
@@ -46,7 +46,7 @@ def load_plugin_parser(model_map_py):
                 body.append(n)
     found = {n.name for n in body if isinstance(n, ast.FunctionDef)}
     if found != PLUGIN_FUNCS:
-        raise SystemExit(f"플러그인에서 함수를 찾지 못함: {sorted(PLUGIN_FUNCS - found)} (플러그인 구조가 바뀌었을 수 있음)")
+        raise SystemExit(f"functions not found in the plugin: {sorted(PLUGIN_FUNCS - found)} (the plugin structure may have changed)")
     ns = {"Any": typing.Any, "Mapping": typing.Mapping, "logger": logging.getLogger("probe")}
     exec(compile(ast.Module(body=body, type_ignores=[]), "installed-model-map", "exec"), ns)
     return ns
@@ -68,7 +68,7 @@ def run(hermes_home, map_file=None):
     plugin = home / "plugins" / "advanced-delegation" / "model_map.py"
     for p in (agent_dir, plugin):
         if not p.exists():
-            raise SystemExit(f"없는 경로: {p}")
+            raise SystemExit(f"path does not exist: {p}")
     sys.path.insert(0, str(agent_dir))
     from hermes_constants import parse_reasoning_effort  # noqa: E402
     from tools.delegate_tool_tuning import task_service_tier  # noqa: E402
@@ -94,7 +94,7 @@ def run(hermes_home, map_file=None):
     check("actual-explicit-none-blocks-inheritance",
           child_reasoning(parent, {"reasoning_effort": "medium"}, "none") == {"enabled": False})
 
-    # 설치된 플러그인의 옵션 파서가 맵을 어떻게 읽는지 확인한다
+    # check how the installed plugin's option parser reads the map
     if map_file:
         proposal = json.loads(pathlib.Path(map_file).read_text(encoding="utf-8"))
     else:
@@ -125,12 +125,12 @@ app = cliutil.make_app()
 
 @app.command(help=__doc__)
 def main(
-    hermes_home: Annotated[Optional[pathlib.Path], typer.Option(envvar="HERMES_HOME", help="Hermes 홈 폴더. 환경 변수 HERMES_HOME 으로도 지정")] = None,
-    file: Annotated[Optional[pathlib.Path], typer.Option(help="검사할 모델맵 JSON. 생략하면 설정의 지금 맵")] = None,
-    out: Annotated[Optional[pathlib.Path], typer.Option(help="결과 JSON 저장 경로(생략하면 출력만)")] = None,
+    hermes_home: Annotated[Optional[pathlib.Path], typer.Option(envvar="HERMES_HOME", help="Hermes home folder. Can also be set with HERMES_HOME")] = None,
+    file: Annotated[Optional[pathlib.Path], typer.Option(help="Model map JSON to check. Defaults to the current map in the config")] = None,
+    out: Annotated[Optional[pathlib.Path], typer.Option(help="Path to write the result JSON (print only if omitted)")] = None,
 ):
     if hermes_home is None:
-        raise typer.BadParameter("--hermes-home 또는 환경 변수 HERMES_HOME 이 필요합니다")
+        raise typer.BadParameter("--hermes-home or the HERMES_HOME environment variable is required")
     a = cliutil.parse_args(Args, hermes_home=hermes_home, file=file, out=out)
     result = run(a.hermes_home, a.file)
     for c in result["checks"]:

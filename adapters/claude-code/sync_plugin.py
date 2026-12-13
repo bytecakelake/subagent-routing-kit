@@ -36,7 +36,7 @@ app = cliutil.make_app()
 
 @app.command(help=__doc__)
 def main(
-    check: Annotated[bool, typer.Option("--check", help="복사하지 않고 일치 여부만 검사")] = False,
+    check: Annotated[bool, typer.Option("--check", help="Only check that the copies match; copy nothing")] = False,
 ):
     drift = []
     for src, dst in MAPPING.items():
@@ -52,7 +52,7 @@ def main(
         if drift:
             print("DRIFT:", *drift, sep="\n  ")
             raise typer.Exit(1)
-        print("OK: 플러그인 사본이 core 와 일치")
+        print("OK: plugin copies match core")
         return
     print("updated:" if drift else "already in sync", *drift, sep="\n  " if drift else "")
 

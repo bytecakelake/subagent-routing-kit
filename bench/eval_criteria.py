@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""속도 외 기준으로 후보 라이브러리를 검증한다. 실험 브랜치 전용.
+"""Evaluate candidate libraries on criteria other than speed. For the experiment branch only.
 
-실행: <venv>/bin/python bench/eval_criteria.py [--out bench/criteria-results.json]
-각 섹션은 '사실'(관찰된 동작)만 기록한다. 판단은 docs/library-candidates-experiment.md 에 쓴다.
+Run: <venv>/bin/python bench/eval_criteria.py [--out bench/criteria-results.json]
+Each section records only facts (observed behavior). Judgments go in docs/library-candidates-experiment.md.
 """
 import http.server
 import json
@@ -27,7 +27,7 @@ from core.contract import load_schema  # noqa: E402
 from core.contract import validate as pydantic_validate  # noqa: E402
 
 
-# ---------- A. orjson: 바이트 호환성과 의미 차이 ----------
+# ---------- A. orjson: byte compatibility and semantic differences ----------
 def eval_orjson():
     import orjson
 
@@ -52,7 +52,7 @@ def eval_orjson():
             r["orjson"] = f"ERR {type(e).__name__}: {e}"
         r["same"] = r["json"] == r["orjson"]
         for k in ("json", "orjson"):
-            r[k] = r[k].encode("utf-8", "backslashreplace").decode("utf-8")  # 단독 서로게이트도 기록 가능하게
+            r[k] = r[k].encode("utf-8", "backslashreplace").decode("utf-8")  # so lone surrogates can be recorded too
         res["edge_cases"][label] = r
 
     case("korean_text", {"a": "한글"}, ensure_ascii=False, separators=(",", ":"))
@@ -79,7 +79,7 @@ def eval_orjson():
     OUT["orjson"] = res
 
 
-# ---------- B. 스키마 검증 라이브러리: 문법 범위와 오류 메시지 ----------
+# ---------- B. Schema validation libraries: grammar coverage and error messages ----------
 def eval_schema_libs():
     import fastjsonschema
     import jsonschema
@@ -108,7 +108,7 @@ def eval_schema_libs():
         except fastjsonschema.JsonSchemaException as e:
             row["fastjsonschema"] = e.message[:140]
         msgs[k] = row
-    # 문법 범위: 라이브러리가 JSON Schema 키워드를 올바르게 처리하는지
+    # grammar coverage: whether the library handles JSON Schema keywords correctly
     probes = {
         "pattern": ({"type": "string", "pattern": "^[a-z]+$"}, "abc", "ABC"),
         "format_date": ({"type": "string", "format": "date"}, "2026-10-30", "x"),
@@ -137,7 +137,7 @@ def eval_schema_libs():
     OUT["schema_libs"] = {"error_messages": msgs, "keyword_coverage": cover}
 
 
-# ---------- C. httpx vs urllib: 동작 차이 (로컬 서버로 재현) ----------
+# ---------- C. httpx vs urllib: behavior differences (reproduced with a local server) ----------
 class H(http.server.BaseHTTPRequestHandler):
     flaky = {"n": 0}
 
@@ -207,7 +207,7 @@ def eval_http():
         res["/slow timeout=1"]["httpx"] = "no error"
     except Exception as e:
         res["/slow timeout=1"]["httpx"] = f"raises {type(e).__name__}"
-    # 재시도: httpx 의 transport retries 는 연결 오류만 재시도한다. 500 은 재시도하지 않는다.
+    # retries: httpx transport retries cover connection errors only; a 500 is not retried.
     H.flaky["n"] = 0
     tr = httpx.HTTPTransport(retries=3)
     with httpx.Client(transport=tr, timeout=5) as rc:
@@ -219,7 +219,7 @@ def eval_http():
             r.raise_for_status()
     except httpx.HTTPStatusError as e:
         res["/flaky raise_for_status"] = f"HTTPStatusError {e.response.status_code}"
-    # 연결 재사용: 같은 서버로 20회 요청 소요 시간
+    # connection reuse: time for 20 requests to the same server
     t = time.perf_counter()
     for _ in range(20):
         u("/ok")
@@ -229,7 +229,7 @@ def eval_http():
         c.get(base + "/ok")
     t_h = time.perf_counter() - t
     res["20 sequential local requests (ms)"] = {"urllib": round(t_u * 1e3, 1), "httpx(client reuse)": round(t_h * 1e3, 1)}
-    # 요청 헤더: urllib 은 User-Agent 를 Python-urllib 으로 보낸다
+    # request headers: urllib sends User-Agent as Python-urllib
     res["http2_extra"] = "h2 not installed" if not _have("h2") else "h2 installed"
     srv.shutdown()
     OUT["http"] = res
@@ -243,7 +243,7 @@ def _have(m):
         return False
 
 
-# ---------- D. pydantic: core.contract 의 실제 구현을 평가 ----------
+# ---------- D. pydantic: evaluate the actual core.contract implementation ----------
 def eval_pydantic():
     from jsonschema import Draft202012Validator
 
@@ -255,7 +255,7 @@ def eval_pydantic():
     res = {"corpus_size": len(docs)}
     verdicts = [(not contract.validate(d), committed.is_valid(d)) for d in docs]
     res["pydantic_vs_committed_schema_disagreements"] = [i for i, (a, b) in enumerate(verdicts) if a != b]
-    # 반대 방향: pydantic 이 생성한 스키마를 쓰면 무엇이 사라지는가
+    # the other direction: what is lost when using the schema pydantic generates
     gen = contract.Report.model_json_schema()
     gv = Draft202012Validator(gen)
     lost = [i for i, d in enumerate(docs) if gv.is_valid(d) and contract.validate(d)]
@@ -263,7 +263,7 @@ def eval_pydantic():
     res["generated_schema_has_conditional_rules"] = any(k in gen for k in ("allOf", "if", "oneOf", "anyOf"))
     res["generated_required_equals_committed"] = gen["required"] == load_schema()["required"]
     res["generated_uses_$defs_ref"] = "$defs" in gen
-    # lax 모드 대비: 같은 입력을 lax 로 검증하면 통과하는가
+    # against lax mode: does the same input pass when validated in lax mode
     from pydantic import BaseModel, ConfigDict, ValidationError
 
     class Lax(BaseModel):
@@ -283,7 +283,7 @@ def eval_pydantic():
     OUT["pydantic"] = res
 
 
-# ---------- E. pytest: 기존 테스트 호환성과 실패 출력 ----------
+# ---------- E. pytest: compatibility with the existing tests and failure output ----------
 def eval_pytest():
     res = {}
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"], cwd=ROOT, capture_output=True, text=True)
@@ -315,12 +315,12 @@ app = cliutil.make_app()
 
 @app.command(help=__doc__)
 def main(
-    out: Annotated[pathlib.Path, typer.Option(help="결과 JSON 저장 경로")] = ROOT / "bench" / "criteria-results.json",
+    out: Annotated[pathlib.Path, typer.Option(help="Path to write the result JSON")] = ROOT / "bench" / "criteria-results.json",
 ):
     for fn in (eval_orjson, eval_schema_libs, eval_http, eval_pydantic, eval_pytest):
         try:
             fn()
-        except Exception as e:  # 한 섹션의 실패가 나머지를 막지 않게 한다
+        except Exception as e:  # keep one section's failure from stopping the rest
             OUT[fn.__name__] = {"ERROR": f"{type(e).__name__}: {e}"}
     out.write_text(json.dumps(OUT, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps(OUT, indent=2, ensure_ascii=False))

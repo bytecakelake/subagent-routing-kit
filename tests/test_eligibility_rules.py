@@ -1,4 +1,4 @@
-"""하드 규칙 판정기의 단위 테스트. 합성 모델 능력만 사용하므로 실제 데이터 갱신과 무관하다."""
+"""Unit tests for the hard-rule judge. They use synthetic model capabilities only, so real data refreshes do not affect them."""
 import unittest
 
 from core.eligibility import rules as R
@@ -7,7 +7,7 @@ from core.eligibility import (ModelCaps, Route, Task, evaluate, plan_write_stage
 
 
 def caps(model, **kw):
-    # 기본값은 강도 목록이 공개된 추론 선택형 모델이다. 다른 경우는 각 테스트 데이터가 명시적으로 덮어쓴다.
+    # The default is a model with optional reasoning and a published effort list. Other cases override it explicitly in their test data.
     base = dict(context_tokens=1_000_000, input_modalities=["text"], supports_tools=True,
                 supports_reasoning=True, reasoning_mandatory=False, supported_efforts=["low", "high"],
                 long_context_surcharge_tokens=None, free=False)
@@ -16,14 +16,14 @@ def caps(model, **kw):
 
 
 CAPS = {
-    # 추론 필수 + 강도 목록 공개 (none 불가)
+    # reasoning mandatory + published effort list (none not allowed)
     "m/mandatory": caps("m/mandatory", reasoning_mandatory=True, supported_efforts=["high", "medium", "low"],
                         input_modalities=["text", "image"]),
-    # 추론 선택 + 목록에 none 포함
+    # reasoning optional + none in the list
     "m/optional": caps("m/optional", supported_efforts=["high", "low", "none"]),
-    # 추론은 되지만 강도 목록 미공개
+    # reasoning supported but effort list not published
     "m/undisclosed": caps("m/undisclosed", supported_efforts=None, input_modalities=["text", "image", "audio"]),
-    # 추론 기능 자체가 없음
+    # no reasoning at all
     "m/noreason": caps("m/noreason", supports_reasoning=False),
     "m/free": caps("m/free", free=True),
     "m/paid": caps("m/paid"),
@@ -53,7 +53,7 @@ class EffortRules(unittest.TestCase):
         self.assertEqual(check(route("a", "m/mandatory", "xhigh")), [R.EFFORT_UNADVERTISED])
 
     def test_effort_is_rejected_when_model_does_not_disclose_efforts(self):
-        # 목록이 공개되지 않은 모델에 강도를 지어내면 안 된다
+        # do not invent an effort for a model whose list is not published
         self.assertEqual(check(route("a", "m/undisclosed", "high")), [R.EFFORT_UNADVERTISED])
 
     def test_none_is_rejected_for_mandatory_reasoning(self):
@@ -211,7 +211,7 @@ class WriteScopes(unittest.TestCase):
 
     def test_siblings_do_not_overlap(self):
         self.assertFalse(scopes_overlap(["src/a.py"], ["src/b.py"]))
-        self.assertFalse(scopes_overlap(["src"], ["srcs/a.py"]))  # 접두 문자열이 같아도 다른 디렉터리
+        self.assertFalse(scopes_overlap(["src"], ["srcs/a.py"]))  # same string prefix, but a different directory
 
     def test_empty_scope_never_overlaps(self):
         self.assertFalse(scopes_overlap([], ["src/a.py"]))

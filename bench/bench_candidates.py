@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""표준 라이브러리 대비 후보 라이브러리 비교 측정. 실험 브랜치 전용이며 core/ 는 건드리지 않는다.
+"""Benchmarks of candidate libraries against the standard library. For the experiment branch only; does not touch core/.
 
-실행: <venv>/bin/python bench/bench_candidates.py [--out bench/results.json] [--no-network]
-후보가 설치돼 있지 않으면 해당 항목만 건너뛴다.
+Run: <venv>/bin/python bench/bench_candidates.py [--out bench/results.json] [--no-network]
+Entries whose candidate is not installed are skipped.
 """
 import asyncio
 import concurrent.futures
@@ -39,7 +39,7 @@ def have(name):
 
 
 def bench(fn, n, repeat=7):
-    """호출당 마이크로초의 중앙값과 최솟값."""
+    """Median and minimum microseconds per call."""
     runs = []
     for _ in range(repeat):
         t = time.perf_counter()
@@ -66,7 +66,7 @@ def section_json(models_blob):
     OUT["json"] = res
 
 
-# ---------- 2. 스키마 검증 ----------
+# ---------- 2. Schema validation ----------
 def corpus():
     ok = {"status": "completed", "result": "ok", "evidence": [{"path_or_url": "a", "check": "b"}], "unresolved": []}
 
@@ -121,7 +121,7 @@ def section_schema():
     OUT["schema_validation"] = res
 
 
-# ---------- 3. 데이터 모델 ----------
+# ---------- 3. Data models ----------
 def section_model():
     res = {"dataclass(frozen)": bench(lambda: Task("t", input_tokens=1000, needs_tools=True), 20000)}
     pyd = have("pydantic")
@@ -142,7 +142,7 @@ def section_model():
     OUT["data_model"] = res
 
 
-# ---------- 4. 프로세스 기동 / import 비용 ----------
+# ---------- 4. Process startup / import cost ----------
 def startup(stmt, n=15):
     ts = []
     for _ in range(n):
@@ -170,7 +170,7 @@ def section_startup():
     OUT["startup_import_cost"] = res
 
 
-# ---------- 5. 테스트 러너 ----------
+# ---------- 5. Test runner ----------
 def section_runners():
     res = {}
     t = time.perf_counter()
@@ -183,9 +183,9 @@ def section_runners():
     OUT["test_runners"] = res
 
 
-# ---------- 6. 네트워크 ----------
+# ---------- 6. Network ----------
 def section_network(workers=6, rounds=3):
-    # OpenRouter 모델 ID 는 "공급자/모델" 형식이다. 구독 채널 모델은 OpenRouter 엔드포인트가 없다.
+    # OpenRouter model IDs have the form "provider/model". Subscription-channel models have no OpenRouter endpoint.
     models = json.loads((SPEC_DIR / "model-capabilities.json").read_text(encoding="utf-8"))["models"]
     ids = [m for m in models if "/" in m]
     urls = ["https://openrouter.ai/api/v1/models/" + urllib.parse.quote(i, safe="/:") + "/endpoints" for i in ids]
@@ -253,8 +253,8 @@ app = cliutil.make_app()
 
 @app.command(help=__doc__)
 def main(
-    out: Annotated[pathlib.Path, typer.Option(help="결과 JSON 저장 경로")] = ROOT / "bench" / "results.json",
-    no_network: Annotated[bool, typer.Option("--no-network", help="네트워크 측정을 건너뛴다")] = False,
+    out: Annotated[pathlib.Path, typer.Option(help="Path to write the result JSON")] = ROOT / "bench" / "results.json",
+    no_network: Annotated[bool, typer.Option("--no-network", help="Skip the network measurements")] = False,
 ):
     OUT["python"] = sys.version.split()[0]
     from importlib.metadata import version

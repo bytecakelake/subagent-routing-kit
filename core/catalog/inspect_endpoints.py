@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""OpenRouter 모델의 엔드포인트(가격, 지원 파라미터, 컨텍스트, 상태)를 조회해 JSON으로 저장한다.
+"""Look up OpenRouter model endpoints (price, supported parameters, context, status) and save them as JSON.
 
-정확한 모델 ID(`:free` 같은 접미사 포함)로 /api/v1/models/{id}/endpoints 를 직접 조회한다.
-모델 목록 스냅샷의 links.details 는 `:free` 접미사를 떼어 유료 엔드포인트를 돌려줄 수 있어 사용하지 않는다.
-공개 API만 읽으며 인증 키가 필요 없다. orjson 과 httpx 를 사용한다(requirements.txt).
+Queries /api/v1/models/{id}/endpoints directly with the exact model ID (including suffixes such as `:free`).
+links.details in the model list snapshot is not used, because it can drop the `:free` suffix and return the paid endpoint.
+Reads the public API only; no API key needed. Uses orjson and httpx (requirements.txt).
 
-예:
+Examples:
 
 \b
 python core/catalog/inspect_endpoints.py --from-routes routes.json --out endpoints.json
@@ -21,7 +21,7 @@ import typer
 from pydantic import Field, FilePath, model_validator
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))  # 스크립트로 직접 실행해도 core 를 import 할 수 있게 한다
+sys.path.insert(0, str(ROOT))  # lets core be imported when run directly as a script
 
 from core import cliutil, jsonio  # noqa: E402
 from core.catalog import _http  # noqa: E402
@@ -30,7 +30,7 @@ BASE = "https://openrouter.ai/api/v1/models/"
 
 
 def ids_from_routes(path):
-    """경로 레코드 목록의 OpenRouter 채널 모델을 중복 없이. 구독 채널 모델은 OpenRouter 엔드포인트가 아니라 건너뛴다."""
+    """OpenRouter-channel models in a route record list, deduplicated. Subscription-channel models are skipped, since they are not OpenRouter endpoints."""
     seen = []
     for r in jsonio.load_path(path):
         if r.get("channel") == "openrouter" and r["model"] not in seen:
@@ -39,11 +39,11 @@ def ids_from_routes(path):
 
 
 def fetch(client, model_id):
-    # 슬래시는 경로 구분자로 유지하고 ':' 는 그대로 보낸다.
+    # Keep slashes as path separators and send ':' as is.
     url = BASE + urllib.parse.quote(model_id, safe="/:") + "/endpoints"
     try:
         return {"id": model_id, "url": url, "response": jsonio.loads(_http.get_bytes(client, url))}
-    except Exception as e:  # 네트워크·HTTP 오류는 항목별로 기록하고 계속 진행
+    except Exception as e:  # record network/HTTP errors per entry and keep going
         return {"id": model_id, "url": url, "error": _http.describe(e)}
 
 
@@ -57,7 +57,7 @@ class Args(cliutil.Args):
     @model_validator(mode="after")
     def _exactly_one_source(self):
         if bool(self.ids) == bool(self.from_routes):
-            raise ValueError("--ids 와 --from-routes 중 정확히 하나가 필요합니다")
+            raise ValueError("exactly one of --ids and --from-routes is required")
         return self
 
 
@@ -66,11 +66,11 @@ app = cliutil.make_app()
 
 @app.command(help=__doc__)
 def main(
-    out: Annotated[pathlib.Path, typer.Option(help="결과 JSON 저장 경로")],
-    ids: Annotated[Optional[list[str]], typer.Option(help="조회할 정확한 모델 ID. 여러 개면 옵션을 반복해서 지정")] = None,
-    from_routes: Annotated[Optional[pathlib.Path], typer.Option(help="경로 레코드 목록 JSON. 쓰인 OpenRouter 모델을 조회")] = None,
-    timeout: Annotated[int, typer.Option(help="요청 제한 시간(초)")] = 40,
-    workers: Annotated[int, typer.Option(help="동시 요청 수")] = 6,
+    out: Annotated[pathlib.Path, typer.Option(help="Path to write the result JSON")],
+    ids: Annotated[Optional[list[str]], typer.Option(help="Exact model ID to look up. Repeat the option for several")] = None,
+    from_routes: Annotated[Optional[pathlib.Path], typer.Option(help="Route record list JSON. Looks up the OpenRouter models it uses")] = None,
+    timeout: Annotated[int, typer.Option(help="Request timeout (seconds)")] = 40,
+    workers: Annotated[int, typer.Option(help="Number of concurrent requests")] = 6,
 ):
     a = cliutil.parse_args(Args, ids=ids, from_routes=from_routes, out=out, timeout=timeout, workers=workers)
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Codex PreToolUse 훅 진입점. stdin 의 JSON 을 읽어 spawn_agent 호출을 검사한다. 표준 라이브러리만 사용한다.
+"""Codex PreToolUse hook entry point. Reads JSON from stdin and checks the spawn_agent call. Standard library only.
 
-종료 코드: 0 = 통과(차단 시에는 stdout 에 deny JSON), 1 = 입력 오류 같은 차단 없는 훅 오류.
-훅이 죽거나 시간 초과면 Codex 는 호출을 막지 않는다(fail-open). 이 가드는 안전 장치이지 보안 경계가 아니다.
+Exit code: 0 = done (on a block, deny JSON on stdout), 1 = a hook error such as bad input, which does not block.
+If the hook crashes or times out, Codex does not block the call (fail-open). This guard is a safety net, not a security boundary.
 
-환경변수 SUBAGENT_ROUTING_UNKNOWN=allow 이면 자격 불명 호출을 통과시킨다. 그 밖의 값은 deny(기본)로 해석한다.
+With SUBAGENT_ROUTING_UNKNOWN=allow, calls with unknown eligibility are allowed. Any other value means deny (the default).
 """
 import json
 import os

@@ -1,8 +1,8 @@
-"""Codex 어댑터의 PreToolUse 훅 로직과 진입점 테스트.
+"""Tests for the Codex adapter's PreToolUse hook logic and entry point.
 
-플러그인은 이 저장소의 의존성이 없는 환경에서 돌아가므로 표준 라이브러리만으로 실행한다:
+The plugin runs where this repo's dependencies are absent, so these tests use the standard library only:
   python3 -m unittest tests.test_codex_routing_guard
-Codex 를 띄우지 않는다. 실제 Codex 설치·훅 발동은 tests/test_codex_plugin_package.py 의 선택 검사와 README 에 구분해 적는다.
+Codex is not started. Real Codex installation and hook firing are covered separately by the optional checks in tests/test_codex_plugin_package.py and in the README.
 """
 import importlib.util
 import json
@@ -27,7 +27,7 @@ def _load(name, path):
 
 
 class PluginModules:
-    """설치된 모양 그대로(scripts/ 가 sys.path 에 있는 상태) 플러그인 모듈을 불러온다."""
+    """Import the plugin modules exactly as installed (with scripts/ on sys.path)."""
 
     def __enter__(self):
         self._path = list(sys.path)
@@ -76,7 +76,7 @@ class GuardLogicTest(unittest.TestCase):
         kw.setdefault("cwd", str(self.project))
         return self.guard.check(payload(tool_input, **kw), self.caps, codex_home=self.home, unknown=unknown)
 
-    # --- 도구 이름 -----------------------------------------------------------------------------
+    # --- Tool names -----------------------------------------------------------------------------
     def test_tool_names_v1_v2_and_alias(self):
         for name in ("spawn_agent", "collaborationspawn_agent", "collaboration.spawn_agent", "Agent"):
             self.assertTrue(self.guard.is_spawn_tool(name), name)
@@ -87,7 +87,7 @@ class GuardLogicTest(unittest.TestCase):
         self.assertIsNone(self.guard.check(payload({"command": "ls"}, tool_name="Bash"), self.caps,
                                            codex_home=self.home))
 
-    # --- 호출 인자만으로 판정되는 경우 ------------------------------------------------------------
+    # --- Decided by the call arguments alone ------------------------------------------------------------
     def test_explicit_supported_model_and_effort_pass(self):
         self.assertIsNone(self.check({"task_name": "a", "message": "m", "model": "gpt-6-luna",
                                       "reasoning_effort": "high"}))
@@ -106,7 +106,7 @@ class GuardLogicTest(unittest.TestCase):
         self.assertIn("nope-9", msg)
 
     def test_effort_not_advertised_for_that_model(self):
-        # gpt-6-luna 은 ultra 를 광고하지 않는다(gpt-6-sol 은 광고함)
+        # gpt-6-luna does not advertise ultra (gpt-6-sol does)
         self.assertIn("effort_unadvertised", self.check({"message": "m", "model": "gpt-6-luna",
                                                          "reasoning_effort": "ultra"}))
         self.assertIsNone(self.check({"message": "m", "model": "gpt-6-sol", "reasoning_effort": "ultra"}))
@@ -127,7 +127,7 @@ class GuardLogicTest(unittest.TestCase):
         ti["items"] = [{"type": "text", "text": "x"}]
         self.assertIsNone(self.guard.check(payload(ti), caps, codex_home=self.home))
 
-    # --- 자격 불명 -------------------------------------------------------------------------------
+    # --- Eligibility unknown -------------------------------------------------------------------------------
     def test_omitted_model_and_effort_is_unknown_and_denied_by_default(self):
         msg = self.check({"message": "m"})
         self.assertIn("eligibility unknown", msg)
@@ -146,7 +146,7 @@ class GuardLogicTest(unittest.TestCase):
         self.assertNotIn("will run", msg)
         self.assertIn("cannot be determined", msg)
 
-    # --- 사용자 정의 에이전트(role) -----------------------------------------------------------------
+    # --- Custom agents (roles) -----------------------------------------------------------------
     def test_project_role_with_model_and_effort_passes(self):
         write_role(self.project / ".codex" / "agents", "scout", "gpt-6-luna", "medium")
         self.assertIsNone(self.check({"message": "m", "agent_type": "scout"}))
@@ -205,19 +205,19 @@ class GuardLogicTest(unittest.TestCase):
         self.assertIn("eligibility unknown", msg)
 
     def test_search_stops_at_git_root(self):
-        write_role(self.tmp / ".codex" / "agents", "scout", "gpt-6-luna", "low")  # 저장소 밖
+        write_role(self.tmp / ".codex" / "agents", "scout", "gpt-6-luna", "low")  # outside the repo
         self.assertIn("eligibility unknown", self.check({"message": "m", "agent_type": "scout"}))
 
-    # --- 스냅샷 ---------------------------------------------------------------------------------
+    # --- Snapshot ---------------------------------------------------------------------------------
     def test_snapshot_records_source_and_covers_listed_models(self):
         doc = json.loads((SCRIPTS / "capabilities.json").read_text(encoding="utf-8"))
         self.assertEqual(doc["source"]["codex_version"], "0.169.0")
         self.assertIn("gpt-6-luna", self.caps)
-        self.assertNotIn("gpt-5.1-codex-max", self.caps)  # 이 CLI 버전의 번들 카탈로그에 없다
+        self.assertNotIn("gpt-5.1-codex-max", self.caps)  # not in this CLI version's bundled catalog
 
 
 class HookEntrypointTest(unittest.TestCase):
-    """훅을 실제 자식 프로세스로 돌려 stdin/stdout/종료 코드를 확인한다."""
+    """Run the hook as a real child process and check stdin/stdout/exit code."""
 
     def run_hook(self, stdin, env_extra=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("SUBAGENT_ROUTING")}
@@ -246,7 +246,7 @@ class HookEntrypointTest(unittest.TestCase):
         self.assertEqual(json.loads(self.run_hook(p).stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
         r = self.run_hook(p, {"SUBAGENT_ROUTING_UNKNOWN": "allow"})
         self.assertEqual((r.returncode, r.stdout), (0, ""))
-        # 알 수 없는 값은 더 엄격한 쪽(deny)으로 해석한다
+        # an unknown value is read as the stricter option (deny)
         r = self.run_hook(p, {"SUBAGENT_ROUTING_UNKNOWN": "maybe"})
         self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
 
@@ -259,7 +259,7 @@ class HookEntrypointTest(unittest.TestCase):
     def test_malformed_stdin_is_a_non_blocking_error(self):
         for bad in ("", "not json", "[]"):
             r = self.run_hook(bad)
-            self.assertEqual(r.returncode, 1, bad)  # Codex 는 0/2 이외 종료 코드를 차단 없는 오류로 다룬다
+            self.assertEqual(r.returncode, 1, bad)  # Codex treats exit codes other than 0/2 as non-blocking errors
             self.assertEqual(r.stdout, "")
             self.assertTrue(r.stderr.strip())
 

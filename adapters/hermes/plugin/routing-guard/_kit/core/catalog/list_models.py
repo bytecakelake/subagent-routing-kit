@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""채널별로 쓸 수 있는 모델과 핵심 능력을 나열한다. 경로를 고를 때(큐레이션) 근거로 쓴다.
+"""List the models each channel offers with their key capabilities, as evidence when curating routes.
 
-추천 목록이 아니다. 원본에 있는 모델을 그대로 보여 주며, 무엇을 고를지는 사용자의 요청과 구독에 따른다.
+This is not a recommendation list. It shows the models in the source as they are; what to pick depends on the user's request and subscriptions.
 
-- openrouter: OpenRouter 공개 모델 목록(가격 포함, 달러/백만 토큰).
-- chatgpt-plan: Codex 공개 카탈로그 중 목록에 보이는 모델. --plan 을 주면 그 플랜에서 쓸 수 있는 모델만.
-- claude-plan: core/spec/claude-plan-capabilities.json(공개 카탈로그가 없어 문서를 손으로 옮긴 파일).
+- openrouter: the public OpenRouter model list (with prices in USD per million tokens).
+- chatgpt-plan: list-visible models in the public Codex catalog. With --plan, only models available on that plan.
+- claude-plan: core/spec/claude-plan-capabilities.json (transcribed by hand from the docs, since there is no public catalog).
 
 \b
 python core/catalog/list_models.py --channel chatgpt-plan --plan plus
@@ -34,7 +34,7 @@ def _per_million(value):
 
 
 def rows(sources, plan=None, search=None):
-    """원본을 비교하기 쉬운 행 목록으로. plan 은 chatgpt-plan·claude-plan 의 plans 값으로 거른다."""
+    """Turn the sources into rows that are easy to compare. plan filters chatgpt-plan and claude-plan entries by their plans value."""
     out = []
     needle = (search or "").lower()
     for channel in CHANNELS:
@@ -46,7 +46,7 @@ def rows(sources, plan=None, search=None):
             try:
                 caps = EXTRACT[channel](raw)
             except SystemExit:
-                continue  # 강도 목록이 없는 Codex 항목은 규칙을 적용할 수 없어 후보에서 뺀다
+                continue  # Codex entries without an effort list cannot be checked, so they are left out
             if plan and channel != "openrouter" and plan not in (caps.get("plans") or ()):
                 continue
             row = {"channel": channel, "model": model, **caps}
@@ -86,17 +86,17 @@ app = cliutil.make_app()
 
 @app.command(help=__doc__)
 def main(
-    channel: Annotated[Optional[list[str]], typer.Option(help="볼 채널(반복 가능). 생략하면 전부")] = None,
-    plan: Annotated[Optional[str], typer.Option(help="구독 플랜 이름(plus, pro, max ...). 그 플랜에서 쓸 수 있는 구독 모델만")] = None,
-    search: Annotated[Optional[str], typer.Option(help="모델 ID 에 들어간 문자열로 거르기")] = None,
-    as_json: Annotated[bool, typer.Option("--json", help="JSON 으로 출력")] = False,
-    timeout: Annotated[int, typer.Option(help="요청 제한 시간(초)")] = 60,
+    channel: Annotated[Optional[list[str]], typer.Option(help="Channel to show (repeatable). All if omitted")] = None,
+    plan: Annotated[Optional[str], typer.Option(help="Subscription plan name (plus, pro, max ...). Only subscription models available on that plan")] = None,
+    search: Annotated[Optional[str], typer.Option(help="Filter by a substring of the model ID")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Print as JSON")] = False,
+    timeout: Annotated[int, typer.Option(help="Request timeout (seconds)")] = 60,
 ):
     a = cliutil.parse_args(Args, channel=channel or list(CHANNELS), plan=plan, search=search,
                            as_json=as_json, timeout=timeout)
     bad = [c for c in a.channel if c not in CHANNELS]
     if bad:
-        raise typer.BadParameter(f"알 수 없는 채널 {bad} (채널: {', '.join(CHANNELS)})")
+        raise typer.BadParameter(f"Unknown channel {bad} (channels: {', '.join(CHANNELS)})")
     table = rows(load_sources(a.channel, timeout=a.timeout), a.plan, a.search)
     print(jsonio.dumps(table, indent=True) if a.as_json else render(table, show_plans=not a.plan))
 

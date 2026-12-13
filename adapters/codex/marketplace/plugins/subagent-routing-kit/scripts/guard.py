@@ -1,13 +1,13 @@
-"""spawn_agent 호출을 core/eligibility 하드 규칙으로 검사한다. 표준 라이브러리만 사용한다(Python 3.11+).
+"""Check spawn_agent calls against the core/eligibility hard rules. Standard library only (Python 3.11+).
 
-순수 로직이다. Codex 를 import 하지 않는다. 판정 규칙은 core/eligibility/rules.py 사본(eligibility_rules.py)이다.
+Pure logic; does not import Codex. The rules are the copy of core/eligibility/rules.py (eligibility_rules.py).
 
-무엇을 아는가 -- 호출 인자(model, reasoning_effort, agent_type, items)와 프로젝트/사용자 custom agent TOML 뿐이다.
-무엇을 모르는가 -- 최종 실제 모델·강도. 인자를 생략하면 부모/설정(agents.default_subagent_*)/역할이 정하고,
-custom agent 가 호출 인자를 나중에 덮어쓸 수도 있다. 그래서 세 가지로 나눈다.
-  1. 가능한 설정 조합 중 하나라도 규칙을 어기면 차단한다(호출 인자와 role 값을 모두 후보로 검사).
-  2. 모든 후보가 통과해도 모델이나 강도를 알 수 없으면 "자격 불명"이다. unknown 정책에 따른다(기본 deny).
-  3. 전부 알고 전부 통과하면 통과시킨다. 이는 "요청된 값이 자격 있음"이지 "최종 실행 모델 확정"이 아니다.
+What it knows: only the call arguments (model, reasoning_effort, agent_type, items) and project/user custom agent TOML.
+What it does not know: the final model and effort. When arguments are omitted, the parent, the config
+(agents.default_subagent_*) or the role decides, and a custom agent may later override the call arguments. Hence three outcomes:
+  1. If any possible combination of settings breaks a rule, block (both call arguments and role values are candidates).
+  2. If every candidate passes but the model or effort is unknown, the result is "eligibility unknown", handled by the unknown policy (default deny).
+  3. If everything is known and passes, allow. This means "the requested values are eligible", not "the final model is confirmed".
 """
 from __future__ import annotations
 
@@ -20,12 +20,12 @@ try:
 except ImportError:  # Python < 3.11
     tomllib = None  # type: ignore[assignment]
 
-try:  # 플러그인 scripts/ 에서 실행될 때
+try:  # when run from the plugin's scripts/
     import eligibility_rules as rules
-except ImportError:  # pragma: no cover - 패키지로 불러온 경우
+except ImportError:  # pragma: no cover - when imported as a package
     from . import eligibility_rules as rules  # type: ignore[no-redef]
 
-SPAWN_SUFFIX = "spawn_agent"  # V1: spawn_agent, V2: collaborationspawn_agent (이름이 붙어 보고되는 경우)
+SPAWN_SUFFIX = "spawn_agent"  # V1: spawn_agent, V2: collaborationspawn_agent (when reported with the joined name)
 SPAWN_ALIAS = "Agent"
 IMAGE_ITEM_TYPES = frozenset({"image", "local_image"})
 UNKNOWN_DENY, UNKNOWN_ALLOW = "deny", "allow"
@@ -43,7 +43,7 @@ def load_capabilities(path=None) -> dict:
 
 
 def _agent_dirs(cwd: Optional[str], codex_home: pathlib.Path) -> list:
-    """project > user 순서. cwd 에서 위로 올라가며 .codex/agents 를 모으되 git 루트(.git)에서 멈춘다."""
+    """Order: project > user. Collect .codex/agents walking up from cwd, stopping at the git root (.git)."""
     dirs = []
     if cwd:
         cur = pathlib.Path(cwd)
@@ -57,7 +57,7 @@ def _agent_dirs(cwd: Optional[str], codex_home: pathlib.Path) -> list:
 
 
 def find_role(name: str, cwd: Optional[str], codex_home: pathlib.Path):
-    """name 필드가 일치하는 custom agent TOML 을 찾는다. 못 찾거나 읽을 수 없으면 None."""
+    """Find the custom agent TOML whose name field matches. None if not found or unreadable."""
     if tomllib is None:
         return None
     for directory in _agent_dirs(cwd, codex_home):
@@ -83,7 +83,7 @@ def _needs_image(tool_input: Mapping) -> bool:
 
 
 def check(payload: Mapping, caps: Mapping, *, codex_home, unknown: str = UNKNOWN_DENY) -> Optional[str]:
-    """차단할 이유가 있으면 메시지를, 없으면 None 을 돌려준다."""
+    """Return a message if there is a reason to block, otherwise None."""
     if not isinstance(payload, Mapping) or not is_spawn_tool(payload.get("tool_name")):
         return None
     tool_input = payload.get("tool_input")
@@ -113,13 +113,13 @@ def check(payload: Mapping, caps: Mapping, *, codex_home, unknown: str = UNKNOWN
         if value and value not in [v for _, v in bucket]:
             bucket.append((source, value))
 
-    # 1) 가능한 조합 중 위반이 있으면 차단 -- 호출 인자와 role 값 중 어느 쪽이 이길지 이 훅은 모른다.
+    # 1) Block if any possible combination violates a rule; this hook cannot tell whether the call argument or the role value wins.
     task = rules.Task(id="spawn", needs_modalities=frozenset({"text", "image"} if _needs_image(tool_input)
                                                              else {"text"}))
     violations = []
     for m_src, model in models:
         for e_src, effort in (efforts or [("omitted", None)]):
-            # 강도를 모르면 모델 자체의 자격(알려진 모델인지, 모달리티)만 본다. effort_implicit 은 아래 "자격 불명"으로 다룬다.
+            # With an unknown effort, check only the model itself (known model, modality). effort_implicit is handled below as "eligibility unknown".
             route = rules.Route("spawn", model, effort or _any_effort(caps, model), "normal")
             decision = rules.evaluate(task, [route], caps, registered=["spawn"])
             for code in decision.rejected.get("spawn", ()):
@@ -127,7 +127,7 @@ def check(payload: Mapping, caps: Mapping, *, codex_home, unknown: str = UNKNOWN
     if violations:
         return _violation_msg(violations, role_name if role else None)
 
-    # 2) 자격 불명
+    # 2) Eligibility unknown
     missing = []
     if not models:
         missing.append("model")
@@ -141,7 +141,7 @@ def check(payload: Mapping, caps: Mapping, *, codex_home, unknown: str = UNKNOWN
 
 
 def _any_effort(caps: Mapping, model: str):
-    """강도가 불명일 때 모델 자격만 보려고 쓰는 대리값. 모델이 모르는 모델이면 None(규칙이 unknown_model 로 거른다)."""
+    """Stand-in effort used to check only the model when the effort is unknown. None for an unknown model (the rules reject it as unknown_model)."""
     c = caps.get(model)
     return c.supported_efforts[0] if c is not None and c.supported_efforts else None
 

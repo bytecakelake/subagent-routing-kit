@@ -1,7 +1,7 @@
-"""모델맵 검사(core/routes.py, adapters/hermes/model_map.py)와 routing_kit 의 show·check.
+"""Model map checks (core/routes.py, adapters/hermes/model_map.py) and routing_kit's show and check.
 
-사용자가 config.yaml 을 직접 고친 경우와 에이전트가 JSON 으로 고쳐 쓰는 경우가 같은 규칙을 거치는지 본다.
-네트워크를 쓰지 않는다(check 는 --offline 또는 수집 함수를 가짜로 바꾼다).
+Checks that a config.yaml edited by hand and a map an agent rewrites as JSON go through the same rules.
+No network (check runs with --offline or with the collector faked).
 """
 import copy
 import json
@@ -58,7 +58,7 @@ class HermesShape(unittest.TestCase):
     def test_missing_fallback_key_is_rejected_because_it_inherits(self):
         opts = options()
         del opts[0]["fallback_providers"]
-        self.assertTrue(any("물려받음" in e for e in problems(opts)))
+        self.assertTrue(any("is inherited" in e for e in problems(opts)))
 
     def test_bad_name_unknown_key_and_effort(self):
         opts = options()
@@ -66,7 +66,7 @@ class HermesShape(unittest.TestCase):
         opts[1]["extra_body"] = {}
         opts[2]["reasoning_effort"] = "turbo"
         errs = problems(opts)
-        self.assertTrue(any("이름은" in e for e in errs))
+        self.assertTrue(any("a name starts" in e for e in errs))
         self.assertTrue(any("extra_body" in e for e in errs))
         self.assertTrue(any("turbo" in e for e in errs))
 
@@ -86,12 +86,12 @@ class Content(unittest.TestCase):
     def test_duplicate_names(self):
         opts = options()
         opts.append(dict(opts[0]))
-        self.assertTrue(any("중복" in e for e in problems(opts)))
+        self.assertTrue(any("duplicate" in e for e in problems(opts)))
 
     def test_description_must_state_tier_effort_and_billing_truthfully(self):
         opts = options()
         o = by_name(opts, "F-Sol-Standard")
-        o["reasoning_effort"] = "high"  # 설명은 medium 그대로
+        o["reasoning_effort"] = "high"  # the description still says medium
         errs = problems(opts)
         self.assertTrue(any("F-Sol-Standard" in e and "reasoning" in e for e in errs), errs)
         o = by_name(opts, "M-Terra-Quick")
@@ -105,7 +105,7 @@ class Content(unittest.TestCase):
     def test_description_never_mentions_a_fallback(self):
         opts = options()
         by_name(opts, "F-Sol-Standard")["description"] = "Sonnet fallback. " + by_name(opts, "F-Sol-Standard")["description"]
-        self.assertTrue(any("대체" in e for e in problems(opts)))
+        self.assertTrue(any("do not mention fallback" in e for e in problems(opts)))
 
     def test_free_tier_needs_a_free_model(self):
         opts = options()
@@ -138,24 +138,24 @@ class Fallbacks(unittest.TestCase):
 
     def test_same_plan_fallback_is_rejected(self):
         errs = self.with_fallback("F-Astra-Deep", SOL)
-        self.assertTrue(any("같은 구독" in e for e in errs), errs)
+        self.assertTrue(any("same subscription" in e for e in errs), errs)
 
     def test_plan_to_metered_fallback_is_rejected(self):
         errs = self.with_fallback("F-Sol-Standard", {"provider": "openrouter", "model": "google/gemini-4-argon"})
-        self.assertTrue(any("구독 채널이 아님" in e for e in errs), errs)
+        self.assertTrue(any("is not on a subscription channel" in e for e in errs), errs)
 
     def test_metered_route_cannot_declare_a_fallback(self):
         errs = self.with_fallback("MM-Gemini-Reason", {"provider": "openrouter", "model": "xiaomi/mimo-v2.6-flash"})
-        self.assertTrue(any("구독 경로에만" in e for e in errs), errs)
+        self.assertTrue(any("only on subscription routes" in e for e in errs), errs)
 
     def test_fallback_model_must_take_the_effort(self):
-        # Sonnet 은 ultra 를 받지 않는다.
+        # Sonnet does not accept ultra.
         opts = options()
         o = by_name(opts, "F-Sol-Standard")
         o["reasoning_effort"] = "ultra"
         o["description"] = o["description"].replace("reasoning=medium", "reasoning=ultra")
         o["fallback_providers"] = [{"provider": "claude-subscription-directsdk-experimental", "model": "claude-sonnet-5-5"}]
-        self.assertTrue(any("ultra" in e and "대체 모델" in e for e in problems(opts)))
+        self.assertTrue(any("ultra" in e and "fallback model" in e for e in problems(opts)))
 
     def test_wanted_models_include_fallback_targets(self):
         opts = options()
@@ -184,7 +184,7 @@ class Cli(unittest.TestCase):
         opts[0]["api_key"] = "sk-secret"
         self.cfg = self.dir / "config.yaml"
         self.cfg.write_text(json.dumps({"delegation": {"backend": "model_map", "backends": {"model_map": {
-            "options": opts, "default": MAP["default"]}}}}), encoding="utf-8")  # JSON 은 올바른 YAML 이다
+            "options": opts, "default": MAP["default"]}}}}), encoding="utf-8")  # JSON is valid YAML
 
     def invoke(self, *args):
         return CliRunner().invoke(rk.app, [*args, "--config", str(self.cfg), "--data-dir", str(self.dir / "d")])
@@ -203,7 +203,7 @@ class Cli(unittest.TestCase):
         self.cfg.write_text(text, encoding="utf-8")
         r = self.invoke("check", "--offline")
         self.assertEqual(r.exit_code, 1)
-        self.assertIn("문제", r.output)
+        self.assertIn("Problems", r.output)
 
     def test_check_collects_capabilities_for_the_map(self):
         doc = {"schema": 1, "collected_at": "2026-01-01", "source": {}, "models": {}}

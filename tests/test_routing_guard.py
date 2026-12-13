@@ -1,4 +1,4 @@
-"""routing-guard 판정 로직 검사. Hermes 를 띄우지 않고 순수 함수만 호출한다."""
+"""Tests for the routing-guard decision logic. Hermes is not started; only pure functions are called."""
 import json
 import pathlib
 import sys
@@ -22,7 +22,7 @@ def config(options=None, default=DEFAULT, backend="model_map"):
 
 
 def variant(name, **changes):
-    """제안 사본에서 한 경로만 바꾼 설정."""
+    """A config with one route changed from the fixture copy."""
     options = [dict(o) for o in PROPOSAL["options"]]
     for o in options:
         if o["name"] == name:
@@ -54,7 +54,7 @@ class HappyPathTest(unittest.TestCase):
 
 class BlockTest(unittest.TestCase):
     def test_unknown_option_is_blocked(self):
-        msg = guard.guard_call({"tasks": [{"goal": "x", "option": "F-없는경로"}]}, config(), CAPS)
+        msg = guard.guard_call({"tasks": [{"goal": "x", "option": "F-Missing-Route"}]}, config(), CAPS)
         self.assertIn("is not a registered route", msg)
 
     def test_implicit_effort_is_blocked(self):
@@ -84,7 +84,7 @@ class BlockTest(unittest.TestCase):
                                            cfg, CAPS, strict=False))
 
     def test_image_task_on_text_only_route_is_blocked(self):
-        # 지금 경로는 모두 이미지를 받으므로, 텍스트 전용 모델(능력 사본의 가상 모델)로 바꿔 검사한다.
+        # Every current route accepts images, so test with a text-only model (a fictional model in the capability copy).
         caps = dict(CAPS, **{"text/only-1": rules.ModelCaps.from_dict("text/only-1", {
             "input_modalities": ["text"], "supports_tools": True, "supports_reasoning": True,
             "supported_efforts": ["low"]})})
@@ -128,7 +128,7 @@ class SyncedCopyTest(unittest.TestCase):
         for copy_path, source in pairs.items():
             with self.subTest(file=copy_path.name):
                 self.assertEqual(source.read_bytes(), copy_path.read_bytes(),
-                                 f"{copy_path.name} 이 core 와 다릅니다. sync_plugin.py 를 실행하십시오.")
+                                 f"{copy_path.name} differs from core. Run sync_plugin.py.")
 
 
 if __name__ == "__main__":

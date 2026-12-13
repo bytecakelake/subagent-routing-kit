@@ -1,17 +1,17 @@
-"""delegate_task 실행 전에 경로 자격을 코드로 검사한다. 표준 라이브러리만 사용한다.
+"""Checks route eligibility in code before delegate_task runs. Standard library only.
 
-이 모듈은 순수 로직이다. Hermes 를 import 하지 않으므로 테스트에서 그대로 호출할 수 있다.
-판정 규칙은 core/eligibility/rules.py 사본(eligibility_rules.py)을 쓴다. 사본은
-`python adapters/hermes/sync_plugin.py` 로 갱신하며, 테스트가 원본과 일치하는지 검사한다.
+This module is pure logic. It does not import Hermes, so tests can call it directly.
+The rules come from the copy of core/eligibility/rules.py (eligibility_rules.py). Refresh the copy with
+`python adapters/hermes/sync_plugin.py`; tests check that it matches the source.
 """
 from __future__ import annotations
 
 import logging
 from typing import Mapping, Optional
 
-try:  # 플러그인으로 로드될 때
+try:  # when loaded as a plugin
     from . import eligibility_rules as rules
-except ImportError:  # 단독 실행·테스트에서 플러그인 폴더를 sys.path 에 넣은 경우
+except ImportError:  # standalone runs and tests that put the plugin folder on sys.path
     import eligibility_rules as rules  # type: ignore[no-redef]
 
 logger = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ def backend(config: Mapping) -> str:
 
 
 def routes_from_config(config: Mapping) -> list:
-    """model_map 설정에서 등록 경로 목록을 만든다. backend 가 model_map 이 아니면 빈 목록."""
+    """Build the registered route list from the model_map config. An empty list if the backend is not model_map."""
     if backend(config) != BACKEND:
         return []
     out = []
@@ -76,14 +76,14 @@ def _has_images(args: Mapping, task: Mapping) -> bool:
 
 
 def guard_call(args: Mapping, config: Mapping, caps: Mapping, *, strict: bool = True) -> Optional[str]:
-    """차단할 이유가 있으면 메시지를, 없으면 None 을 돌려준다."""
+    """Return a message if there is a reason to block, otherwise None."""
     if not isinstance(args, Mapping):
         return None
     if str(args.get("action") or "").strip().lower() in CONTROL_ACTIONS:
         return None
     routes = routes_from_config(config)
     if not routes:
-        return None  # model_map 이 아니면 이 가드는 관여하지 않는다
+        return None  # this guard stays out unless the backend is model_map
     tasks = task_list(args)
     if not tasks:
         return None
@@ -115,10 +115,10 @@ def guard_call(args: Mapping, config: Mapping, caps: Mapping, *, strict: bool = 
         if not reasons:
             continue
         if not strict and set(reasons) == {rules.UNKNOWN_MODEL}:
-            logger.warning("routing-guard: %s 의 모델 %s 능력 정보가 없어 통과시킵니다", chosen, model)
+            logger.warning("routing-guard: route %s model %s has no capability data; letting it through", chosen, model)
             continue
         alternatives = [n for n in decision.eligible if n != chosen]
-        if fallback_default in alternatives:  # 기본 경로를 먼저 보여 준다
+        if fallback_default in alternatives:  # list the default route first
             alternatives.remove(fallback_default)
             alternatives.insert(0, fallback_default)
         lines = [f"task {i}: route '{chosen}' violates hard rules: {', '.join(reasons)}"]

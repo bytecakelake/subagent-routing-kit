@@ -1,4 +1,4 @@
-"""수집기의 HTTP 계층(httpx)이 이전 urllib 동작을 유지하는지 로컬 서버로 확인한다. 외부 네트워크는 쓰지 않는다."""
+"""Check with a local server that the collectors' HTTP layer (httpx) keeps the earlier urllib behavior. No external network."""
 import concurrent.futures
 import http.server
 import pathlib
@@ -99,7 +99,7 @@ class InspectEndpoints(LocalServer):
 
 
 class InspectEndpointsCli(LocalServer):
-    """명령줄 진입점부터 로컬 서버까지의 종단 경로. 반복한 --ids 가 모두 수집되고 실패는 종료 코드 1로 드러난다."""
+    """End to end from the CLI entry point to a local server. Every repeated --ids is collected, and failures show as exit code 1."""
 
     def invoke(self, *args):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(inspect_endpoints, "BASE", self.base + "/api/"):
@@ -146,12 +146,12 @@ class BuildCapabilities(LocalServer):
                 build_capabilities.load_sources(["openrouter"], timeout=5)
 
     def test_only_needed_channels_are_fetched(self):
-        # 구독 채널만 쓰는 명세는 OpenRouter 를 부르지 않는다(실패하는 주소로 바꿔도 통과).
+        # A spec with only subscription channels never calls OpenRouter (passes even with a failing URL).
         with mock.patch.object(build_capabilities, "MODELS_URL", self.base + "/other"), \
                 mock.patch.object(build_capabilities, "CODEX_CATALOG_URL", self.base + "/codex"):
             sources = build_capabilities.load_sources(["chatgpt-plan"], timeout=5)
         self.assertEqual(set(sources), {"chatgpt-plan"})
-        self.assertEqual(set(sources["chatgpt-plan"][0]), {"gpt-9-sol"})  # 숨김 항목은 제외
+        self.assertEqual(set(sources["chatgpt-plan"][0]), {"gpt-9-sol"})  # hidden entries are excluded
 
 
 if __name__ == "__main__":
