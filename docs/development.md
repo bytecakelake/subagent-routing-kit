@@ -85,6 +85,13 @@ python tools/check_core_neutral.py             # checks that core/ has no agent-
 
 The plugin path (guard hook) must work without external packages, so it must also pass under standard Python: `python3 -m unittest tests.test_eligibility_rules tests.test_routing_guard tests.test_routing_guard_plugin tests.test_routing_guard_cli`.
 
+### Keeping copies in sync (git hook and CI)
+
+`core/` is the source of truth. The plugin's `_kit/`, the skill copy and the Claude Code and Codex plugin copies are committed copies, refreshed by the four `sync_*.py` scripts (`adapters/hermes/sync_skill.py`, `adapters/hermes/sync_plugin.py`, `adapters/claude-code/sync_plugin.py`, `adapters/codex/sync_plugin.py`). Drift is blocked in two places:
+
+- **Local:** enable the pre-commit hook once per clone with `git config core.hooksPath .githooks`. It runs every `--check` plus `tools/check_core_neutral.py` and refuses the commit on drift. Set `PYTHON` to an interpreter that has `requirements.txt` installed if `python3` lacks them. `git commit --no-verify` skips it.
+- **Remote:** `.github/workflows/ci.yml` runs on every push to `main` and every pull request: a stdlib-only job (neutrality check and plugin-path tests), a `sync-check` job (all four `--check` commands) and a test job on Python 3.13 and 3.14 (unit tests and `flake8 --select=F`, which honors the `noqa` on package re-exports where pyflakes does not). Mark these jobs as required status checks in the branch protection rules so a drifted copy cannot be merged.
+
 ## Hard-rule checker API
 
 `core/eligibility` decides in code whether a route is eligible. It cannot be bypassed by parent judgment or decision-model recommendations.
