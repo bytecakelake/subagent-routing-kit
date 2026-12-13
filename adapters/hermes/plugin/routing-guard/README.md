@@ -54,6 +54,8 @@ hermes gateway restart -y
 2. 차단이 실제로 걸리는지: `delegation.backends.model_map.options` 에서 한 경로의 `reasoning_effort` 를 `none` 으로 잠시 바꾼 뒤(예: `L-Luna-Extract`) 그 경로로 위임 → 차단 메시지와 대안 목록이 와야 합니다. 확인 후 원래 값으로 되돌리십시오.
 3. 되돌리기: `apply` 가 출력한 백업(`<HERMES_HOME>/backups/config/config.yaml.model-map.<시각>`)을 `config.yaml` 로 복사하고 재시작.
 
+백업은 Hermes 자체 설정 백업과 같은 폴더에 둡니다. 직전 백업과 내용이 같으면 새로 만들지 않고, 최신 5개만 남깁니다. 예전 버전이 `config.yaml` 옆에 남긴 `config.yaml.before-model-map-*` 는 다음 `--apply` 때 그 폴더로 옮겨집니다. `--apply` 는 여러 번 실행해도 결과가 같습니다.
+
 ## 한계
 
 - `delegate_task` 인자에 없는 정보(입력 토큰 수, 승인 필요 여부, 위험도, 쓰기 범위)는 판정에 쓰지 못합니다. 그래서 길이 할증·승인 규칙은 런타임에서 강제되지 않습니다.
