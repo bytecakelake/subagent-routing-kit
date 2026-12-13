@@ -1,34 +1,34 @@
-# 개발 가이드
+# Development guide
 
-저장소를 직접 고치거나 스크립트를 돌릴 때 필요한 내용입니다. 일반 사용자는 루트 `README.md` 의 플러그인 설치만으로 충분합니다.
+What you need to modify the repository directly or run its scripts. Ordinary users only need the plugin installation in the root `README.md`.
 
-## 구성
+## Layout
 
 ```text
-core/                         에이전트 중립 (종속 용어 금지, 자동 검사)
-  spec/                       변형 명세, 티어 분류, 비용 데이터, 출력 계약 스키마(output-contract.schema.json)
-  policy/                     운영 정책, 라우팅 정책, 작업 계약 양식
-  catalog/                    OpenRouter 엔드포인트 조회, 채널별 모델 능력 수집, 최신 모델 점검
-  eligibility/                하드 규칙 판정기 (경로 자격, 쓰기 범위 충돌)
-  contract/                   자식 보고(JSON)의 검증기 (pydantic, strict). 원본 계약은 spec/output-contract.schema.json
-  selection.py                사용자의 구독·플랜·제외 목록으로 경로 선택
-  jsonio.py                   JSON 읽기·쓰기 래퍼 (orjson). 표준 json 과의 차이를 한 곳에서 관리
-  cliutil.py                  명령줄 공통: typer 앱 생성, pydantic 인자 검증 (오류는 종료 코드 2)
+core/                         agent-neutral (dependent terms prohibited, checked automatically)
+  spec/                       variant specs, tier taxonomy, cost data, output contract schema (output-contract.schema.json)
+  policy/                     operating policy, routing policy, task contract template
+  catalog/                    OpenRouter endpoint lookup, per-channel model capability collection, latest-model check
+  eligibility/                hard-rule checker (route eligibility, write-scope conflicts)
+  contract/                   validator for child reports (JSON) (pydantic, strict). Canonical contract: spec/output-contract.schema.json
+  selection.py                route selection by the user's subscriptions, plans, and exclusion list
+  jsonio.py                   JSON read/write wrapper (orjson). Differences from the standard json module are managed in one place
+  cliutil.py                  shared CLI code: typer app creation, pydantic argument validation (errors exit with code 2)
 adapters/
-  hermes/                     Hermes용 스킬, model_map 내보내기·적용·검사, routing-guard 플러그인, 동기화
-  claude-code/                Claude Code 플러그인(Agent/Task PreToolUse 훅 + 정책 스킬), 네이티브 모델 능력 스냅샷
-  codex/                      Codex 플러그인(로컬 마켓플레이스, spawn_agent PreToolUse 훅), 능력 스냅샷 수집, 동기화
-bench/                        라이브러리 후보 측정 하네스
-docs/                         설계, 조사 근거, 검증 기록
-tests/                        단위 테스트 (unittest)
-tools/                        저장소 검사 스크립트
+  hermes/                     Hermes skill, model_map export/apply/check, routing-guard plugin, sync
+  claude-code/                Claude Code plugin (Agent/Task PreToolUse hook + policy skill), native model capability snapshot
+  codex/                      Codex plugin (local marketplace, spawn_agent PreToolUse hook), capability snapshot collection, sync
+bench/                        library candidate measurement harness
+docs/                         design, research basis, verification records
+tests/                        unit tests (unittest)
+tools/                        repository check scripts
 ```
 
-## 환경
+## Environment
 
-Python 3.13·3.14 에서 검증했습니다. 실행에는 `requirements.txt`(`orjson`, `httpx`, `pydantic`, `typer`)가, 테스트에는 `requirements-dev.txt` 가 필요합니다. 명령줄 스크립트는 모두 typer 로 만들었고, 값 검사(상호 배타, 의존 관계, 범위, 파일 존재)는 `core/cliutil.py` 의 pydantic 모델이 맡습니다. 판정기(`core/eligibility`)와 Hermes 안에서 실행되는 가드 훅은 표준 라이브러리만 씁니다.
+Verified with Python 3.13 and 3.14. Running requires `requirements.txt` (`orjson`, `httpx`, `pydantic`, `typer`); tests require `requirements-dev.txt`. All command-line scripts are built with typer. Value checks (mutual exclusion, dependencies, ranges, file existence) are handled by pydantic models in `core/cliutil.py`. The checker (`core/eligibility`) and the guard hook that runs inside Hermes use only the standard library.
 
-Windows 에서 Hermes 와 함께 스크립트를 직접 돌릴 때는 Hermes 의 기본 파이썬으로 **저장소 밖에** 가상환경을 만드십시오. Hermes 실행 환경에 직접 `pip install` 하지 마십시오(플러그인 설치 때의 의존성 준비는 Hermes 가 관리하므로 괜찮습니다).
+When running the scripts directly on Windows alongside Hermes, create a virtual environment **outside the repository** using Hermes's default Python. Do not `pip install` directly into the Hermes runtime environment. (Dependency preparation during plugin installation is managed by Hermes, so that is fine.)
 
 ```powershell
 $hpy = (Get-ChildItem "$env:LOCALAPPDATA\hermes\tools\python-3.14.9*\python.exe").FullName
@@ -37,75 +37,75 @@ $py = "$env:LOCALAPPDATA\rk-venv\Scripts\python.exe"
 & $py -m pip install -r requirements.txt
 ```
 
-## 스크립트
+## Scripts
 
 ```bash
-# 모델 엔드포인트(가격, 지원 파라미터) 조회. 인증 키 불필요
+# Look up model endpoints (price, supported parameters). No API key required
 python core/catalog/inspect_endpoints.py --from-specs core/spec/variant-specs.json --out endpoints.json
-# 모델을 직접 지정할 때는 옵션을 반복합니다 (공백으로 이은 `--ids a b` 는 지원하지 않습니다)
+# To specify models directly, repeat the option (space-separated `--ids a b` is not supported)
 python core/catalog/inspect_endpoints.py --ids openai/gpt-6-luna --ids nvidia/nemotron-3.5-super-vl:free --out endpoints.json
 
-# 모델 능력 다시 수집. 채널별 원본: OpenRouter 공개 API, Codex 공개 카탈로그(models.json),
-# Claude 는 core/spec/claude-plan-capabilities.json(문서를 손으로 옮긴 파일). 수집 후 테스트로 명세와의 일치를 확인
+# Re-collect model capabilities. Per-channel sources: OpenRouter public API, Codex public catalog (models.json),
+# and Claude from core/spec/claude-plan-capabilities.json (a file transcribed by hand from documentation). After collection, confirm agreement with the spec through tests
 python core/catalog/build_capabilities.py --specs core/spec/variant-specs.json --out core/spec/model-capabilities.json
 
-# 고정 모델보다 새 버전이 나왔거나 고정 모델이 사라졌는지 점검 (종료 코드 1 = 갱신 필요)
+# Check whether a newer version of a pinned model has appeared or a pinned model has disappeared (exit code 1 = update needed)
 python core/catalog/check_latest.py --chatgpt-plan plus
 
-# Hermes: 사용자 제안 만들기 / 명세에서 기본 제안 만들기 / 최신인지 검사 / 설치된 Hermes 가 제안을 의도대로 읽는지 검사
+# Hermes: create a user proposal / create a default proposal from the spec / check whether it is current / check whether the installed Hermes reads the proposal as intended
 python adapters/hermes/configure_model_map.py --chatgpt-plan plus --claude-plan pro --data-dir DIR
 python adapters/hermes/export_model_map.py
 python adapters/hermes/export_model_map.py --check
-python adapters/hermes/validate_installed.py --hermes-home <HERMES_HOME 경로>
+python adapters/hermes/validate_installed.py --hermes-home <HERMES_HOME path>
 
-# model_map 적용: 검증만 / config.yaml 에 들어갈 블록 확인 / 백업 후 실제 적용
+# model_map apply: validate only / print the config.yaml block to be inserted / back up and apply for real
 python adapters/hermes/apply_model_map.py
 python adapters/hermes/apply_model_map.py --print-yaml
 python adapters/hermes/apply_model_map.py --apply
 
-# Hermes 스킬 사본, routing-guard 플러그인의 판정기·능력·_kit 사본을 core 와 맞추기 / 일치 여부만 검사
+# Sync the Hermes skill copy and the routing-guard plugin's checker, capability, and _kit copies with core / check consistency only
 python adapters/hermes/sync_skill.py
 python adapters/hermes/sync_skill.py --check
 python adapters/hermes/sync_plugin.py
 python adapters/hermes/sync_plugin.py --check
 ```
 
-`apply_model_map.py` 는 제안 파일을 검증하고, `config.yaml` 을 백업한 뒤 `hermes config set` 을 두 번(경로 목록, 기본 backend) 실행하고, 설정을 다시 읽어 확인합니다. `--apply` 없이는 아무것도 바꾸지 않습니다. 설정은 프로필 단위이므로 다른 프로필은 `-p <프로필>` 을 붙입니다. 백업 위치와 되돌리기는 `adapters/hermes/plugin/routing-guard/README.md` 에 있습니다.
+`apply_model_map.py` validates the proposal file, backs up `config.yaml`, runs `hermes config set` twice (route list and default backend), and rereads the configuration to confirm. Nothing changes without `--apply`. Settings are per profile, so attach `-p <profile>` for other profiles. Backup location and rollback are described in `adapters/hermes/plugin/routing-guard/README.md`.
 
-## 검사
+## Checks
 
 ```bash
-python -m unittest discover -s tests -t .      # 단위 테스트 (pytest 불필요). jsonschema 가 있으면 계약 검증기와 스키마의 판정 일치도 검사
+python -m unittest discover -s tests -t .      # unit tests (pytest not required). If jsonschema is installed, also checks that the contract validator agrees with the schema
 python -m pyflakes core adapters tools tests bench
-python tools/check_core_neutral.py             # core/ 에 특정 에이전트 종속 용어가 없는지
+python tools/check_core_neutral.py             # checks that core/ has no agent-specific dependent terms
 ```
 
-플러그인 경로(가드 훅)는 외부 패키지 없이도 동작해야 하므로, 표준 파이썬으로 `python3 -m unittest tests.test_eligibility_rules tests.test_routing_guard tests.test_routing_guard_plugin` 도 통과해야 합니다.
+The plugin path (guard hook) must work without external packages, so it must also pass under standard Python: `python3 -m unittest tests.test_eligibility_rules tests.test_routing_guard tests.test_routing_guard_plugin`.
 
-## 하드 규칙 판정기 API
+## Hard-rule checker API
 
-`core/eligibility` 는 경로가 자격을 갖췄는지 코드로 판정합니다. 부모 판단이나 결정 모델 추천으로 우회할 수 없습니다.
+`core/eligibility` decides in code whether a route is eligible. It cannot be bypassed by parent judgment or decision-model recommendations.
 
-| 규칙 | 거부 조건 |
+| Rule | Rejection condition |
 |---|---|
-| 등록 | 어댑터가 알려 준 등록 경로 목록에 없음 |
-| 추론 강도 | 명시하지 않음, 모델이 공개한 목록에 없음, 목록이 비공개인 모델에 강도 지정, 추론 필수 모델 또는 추론 미지원 모델에 `none` |
-| 속도 | 명시하지 않음, 검증된 단계(`normal`) 밖 |
-| 무료→유료 | 무료 경로의 폴백이 유료이거나 알 수 없음 |
-| 입력 | 필요한 모달리티·도구 미지원, 컨텍스트 초과, 장문 할증 구간(명시적 허용 시 통과) |
+| Registration | Not in the registered route list the adapter provided |
+| Reasoning intensity | Not specified; not in the model's published list; intensity specified for a model whose list is private; `none` for a model that requires reasoning or does not support it |
+| Speed | Not specified; outside the verified step (`normal`) |
+| Free → paid | The fallback of a free route is paid or unknown |
+| Input | Required modality or tool not supported; context exceeded; long-context surcharge band (passes if explicitly allowed) |
 
-입력 길이를 모르면 거부하지 않고 경고합니다. 위험 신호(`high_risk`)는 독립 검토 플래그를 **추가**할 뿐 어떤 규칙도 풀지 않으며, 승인이 필요한 작업은 후보가 있어도 `needs_approval` 입니다. 후보를 거르는 데까지가 이 모듈의 몫이고, 남은 후보 중 선택과 모호한 건의 처리는 부모의 몫입니다.
+If the input length is unknown, the checker warns instead of rejecting. The risk signal (`high_risk`) only **adds** an independent-review flag and does not resolve any rule. Tasks that need approval are `needs_approval` even when candidates exist. This module's job ends at filtering candidates. Choosing among the remaining candidates and handling ambiguous cases is the parent's job.
 
 ```python
 from core.eligibility import Task, evaluate, load_capabilities, routes_from_specs
 caps = load_capabilities("core/spec/model-capabilities.json")
 routes = routes_from_specs("core/spec/variant-specs.json")
 d = evaluate(Task("t1", input_tokens=150_000), routes, caps, registered=[r.name for r in routes])
-d.status, d.eligible, d.rejected   # 상태, 통과 경로, 경로별 거부 사유
+d.status, d.eligible, d.rejected   # status, eligible routes, rejection reason per route
 ```
 
-쓰기 범위가 겹치는 작업은 `plan_write_stages` 로 단계를 나눕니다. 저장소 전체(`.`)를 쓰는 작업은 다른 모든 쓰기 작업과 충돌로 취급합니다.
+Tasks whose write scopes overlap are split into stages with `plan_write_stages`. A task that writes the whole repository (`.`) is treated as conflicting with every other write task.
 
-## 문서 갱신 규칙
+## Documentation update rules
 
-새 디렉터리나 계약을 추가하면 이 문서의 "구성"과 `architecture.md` 를 함께 고칩니다. 구현·검증 상태가 바뀌면 `status.md` 를 고칩니다. 루트 `README.md` 는 사용자 입구 문서(영어)이므로 설치 방법, 지원 환경, 기능이 바뀔 때만 손댑니다.
+When you add a new directory or contract, update the "Layout" section of this document and `architecture.md` together. When implementation or verification status changes, update `status.md`. The root `README.md` is the user-facing entry document (in English), so change it only when installation steps, supported environments, or features change.

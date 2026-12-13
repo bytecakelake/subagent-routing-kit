@@ -79,8 +79,6 @@ High-risk tasks get an independent-review flag on top of these rules; the flag n
 | [`docs/validation/`](docs/validation/) | Live probe records |
 | [`docs/research-basis.md`](docs/research-basis.md) | Sources behind the policy |
 
-Documents under `docs/` are currently written in Korean.
-
 ## License
 
 [Apache-2.0](LICENSE)

@@ -1,39 +1,39 @@
-# 실호출 프로브 계획 — 17경로 검증 (2026-10-30)
+# Live Probe Plan: 17-Route Verification (2026-10-30)
 
-## 목적
+## Purpose
 
-`model_map` 17경로가 실제로 **호출되고, 도구를 쓰고, 형식을 지키는지** 확인합니다. 지금까지 확인한 것은 설정 반영과 오프라인 호환성뿐이며, 이것은 성능·품질 측정이 아닙니다.
+Confirm that the 17 `model_map` routes actually **are called, use tools, and follow the required format**. So far, what has been confirmed is config reflection and offline compatibility. This is not a performance or quality measurement.
 
-## 범위와 예산
+## Scope and Budget
 
-- 대표 5경로 + 기본 경로 1개(이미 스모크 완료) = 6경로. 17경로 전수는 이 단계가 통과한 뒤로 미룹니다.
-- 상한: 전체 **$1**, 프론티어 경로는 각 1회, 경로별 연속 실패 2회면 그 경로는 중단.
-- 병렬은 배치 2개까지. `max_concurrent_children` 이 30이므로 명시적으로 낮춰 씁니다.
+- Five representative routes plus one default route (smoke test already completed) = 6 routes. A full run of all 17 routes is postponed until this stage passes.
+- Limits: total **$1**; frontier routes run once each; a route stops after 2 consecutive failures.
+- Parallelism is up to 2 batches. Since `max_concurrent_children` is 30, lower it explicitly when running.
 
-## 대상 경로
+## Target Routes
 
-| 경로 | 모델 | 추론 | 확인하는 것 |
+| Route | Model | Reasoning | What is verified |
 |---|---|---|---|
-| `M-Haiku-Balanced` (기본) | claude-haiku-5.5 | medium | 기본 경로가 option 없이도 도는지 (스모크) |
-| `F-Sol-Deep` | gpt-6.1-sol | high | 프론티어·high 강도가 실제로 수용되는지 |
-| `M-Terra-Balanced` | gpt-6.1-terra | medium | 미들 기본 경로 |
-| `L-GLM-Extract` | glm-5.3-flash | low | 추론 필수 모델 + low 조합 |
-| `Free-Nemotron-Visual` | nemotron-3.5-super-vl:free | none | 무료 경로 + `none`(추론 끄기) 전달 |
-| `MM-Gemini-Inspect` | gemini-4-argon | low | 시각 입력 판독 |
+| `M-Haiku-Balanced` (default) | claude-haiku-5.5 | medium | Whether the default route works without options (smoke test) |
+| `F-Sol-Deep` | gpt-6.1-sol | high | Whether a frontier model accepts the high reasoning level |
+| `M-Terra-Balanced` | gpt-6.1-terra | medium | Middle-tier default route |
+| `L-GLM-Extract` | glm-5.3-flash | low | Combination of a reasoning-required model with low |
+| `Free-Nemotron-Visual` | nemotron-3.5-super-vl:free | none | Free route with `none` (reasoning off) delivered |
+| `MM-Gemini-Inspect` | gemini-4-argon | low | Reading visual input |
 
-## 프로브 3단계
+## Three-Step Probe
 
-각 경로에 같은 순서로 적용합니다. 앞 단계가 실패하면 뒤 단계는 건너뜁니다.
+Apply the same sequence to each route. If an earlier step fails, skip the later steps.
 
-1. **짧은 응답** — 도구를 쓰지 말고 정확히 `PROBE-OK` 만 반환. 경로 자체가 응답하는지.
-2. **강제 도구 호출** — `README.md` 첫 제목 줄을 읽어 그대로 보고. 도구 왕복이 실제로 되는지.
-3. **구조화 출력** — `{"route": "<이름>", "read_ok": true, "first_heading": "<문자열>"}` 형태의 JSON 만 반환. 형식 준수.
+1. **Short response**: do not use tools; return exactly `PROBE-OK` and nothing else. Checks whether the route itself responds.
+2. **Forced tool call**: read the first heading line of `README.md` and report it verbatim. Checks whether a tool round trip actually works.
+3. **Structured output**: return only JSON of the form `{"route": "<name>", "read_ok": true, "first_heading": "<string>"}`. Checks format compliance.
 
-시각 경로(`MM-Gemini-Inspect`)는 1·2단계 대신 **이미지 1장 판독**으로 대체합니다. 이미지는 저장소 안의 기존 이미지나 간단한 차트 1장을 씁니다.
+The vision route (`MM-Gemini-Inspect`) replaces steps 1 and 2 with **reading one image**. Use an existing image in the repository or one simple chart.
 
-## 기록 형식
+## Record Format
 
-`docs/validation/live-probes-20261030.json` 에 경로별로 남깁니다.
+Record each route in `docs/validation/live-probes-20261030.json`.
 
 ```json
 {
@@ -45,119 +45,118 @@
     {"step": "tool", "ok": true, "reply": "…", "error": null},
     {"step": "json", "ok": true, "reply": "{…}", "error": null}
   ],
-  "observed": "자식 응답에서 확인한 사실만. 모델·지연·비용은 확정 수치가 아니면 추정이라고 표시"
+  "observed": "Only facts observed in the child's responses. Mark model, latency, and cost as estimates unless they are confirmed values"
 }
 ```
 
-지연·비용은 자식이 돌려주지 않으면 **측정하지 않았다**고 적습니다. 추정치를 실측처럼 쓰지 않습니다.
+If the child does not return latency or cost, record that they were **not measured**. Do not present estimates as measurements.
 
-## 판정 기준
+## Judgment Criteria
 
-| 결과 | 해석 |
+| Result | Interpretation |
 |---|---|
-| 3단계 모두 통과 | 그 경로는 도구 작업에 사용 가능 |
-| 1단계만 통과 | 텍스트 전용 작업에만 사용. 도구 작업 배정 금지 |
-| 2단계 실패(도구 미호출/오류) | 경로 자체를 사용 금지하고 원인 기록 |
-| 옵션 거부·오류 응답 | 설정 문제이므로 경로를 빼고 재검토 |
-| 무료 경로 실패 | 유료로 자동 승격하지 않고 실패로 기록 |
+| All 3 steps pass | The route can be used for tool tasks |
+| Only step 1 passes | Use for text-only tasks. Do not assign tool tasks |
+| Step 2 fails (no tool call, or error) | Do not use the route. Record the cause |
+| Option rejected or error response | Configuration problem. Remove the route from the list and review |
+| Free route fails | Do not automatically promote to paid. Record as a failure |
 
-## 중단 조건
+## Stop Conditions
 
-- 같은 경로에서 연속 2회 실패 → 그 경로 중단, 나머지 계속
-- 예산 상한 접근 → 남은 경로 보류하고 보고
-- 게이트웨이나 설정이 바뀌면 → 세션 스키마가 달라지므로 재시작 후 다시 시작
+- Two consecutive failures on the same route → stop that route and continue with the rest
+- Budget cap approached → hold the remaining routes and report
+- Gateway or configuration changes → the session schema changes, so restart and begin again
 
-## 실행 결과 (2026-10-30)
+## Execution Results (2026-10-30)
 
-원자료는 `docs/validation/live-probes-20261030.json` 입니다. 경로별 모델은 각 delegation 의 `manifest.json` 으로 교차 확인했습니다.
+Raw data is in `docs/validation/live-probes-20261030.json`. Each route's model was cross-checked against the `manifest.json` of its delegation.
 
-| 경로 | 실제 모델 | 프로브 | 판정 |
+| Route | Actual model | Probe | Verdict |
 |---|---|---|---|
-| `F-Sol-Standard` | gpt-6.1-sol | 도구+JSON | 통과 |
-| `F-Sol-Deep` | gpt-6.1-sol | 응답·도구·JSON | 3단계 통과 |
-| `F-Sonnet-Code` | claude-sonnet-5.5 | 도구+JSON | 통과 |
-| `F-Sonnet-Debug` | claude-sonnet-5.5 | 도구+JSON | 통과 |
-| `M-Terra-Quick` | gpt-6.1-terra | 도구+JSON | 통과 |
-| `M-Terra-Balanced` | gpt-6.1-terra | 응답·도구·JSON | 3단계 통과 |
-| `M-Terra-Deep` | gpt-6.1-terra | 도구+JSON | 통과 |
-| `M-DeepSeekPro-Plain` | deepseek-v4-pro | 도구+JSON | 통과(추론 끔) |
-| `M-DeepSeekPro-Reason` | deepseek-v4-pro | 도구+JSON | 값 통과·**코드펜스** |
-| `M-Haiku-Quick` | claude-haiku-5.5 | 도구+JSON | 통과 |
-| `M-Haiku-Balanced` | claude-haiku-5.5 | 응답 | 통과 |
-| `M-Qwen-Lite` | qwen3.8-flash | 도구+JSON | 통과(추론 끔) |
-| `L-GLM-Extract` | glm-5.3-flash | 응답·도구·JSON | 3단계 통과 |
-| `Free-Nemotron-Visual` | nemotron-3.5-super-vl:free | 응답·도구·이미지 | 조건부 통과 |
-| `MM-MiMo-Inspect` | mimo-v2.6-flash | 이미지 | 값 통과·**키 불일치** |
-| `MM-Gemini-Inspect` | gemini-4-argon | 이미지 | 판독 정확 |
-| `MM-Gemini-Reason` | gemini-4-argon | 이미지(추론) | 최대·최소·차이 70 정확 |
+| `F-Sol-Standard` | gpt-6.1-sol | tool + JSON | Pass |
+| `F-Sol-Deep` | gpt-6.1-sol | response, tool, JSON | 3 steps passed |
+| `F-Sonnet-Code` | claude-sonnet-5.5 | tool + JSON | Pass |
+| `F-Sonnet-Debug` | claude-sonnet-5.5 | tool + JSON | Pass |
+| `M-Terra-Quick` | gpt-6.1-terra | tool + JSON | Pass |
+| `M-Terra-Balanced` | gpt-6.1-terra | response, tool, JSON | 3 steps passed |
+| `M-Terra-Deep` | gpt-6.1-terra | tool + JSON | Pass |
+| `M-DeepSeekPro-Plain` | deepseek-v4-pro | tool + JSON | Pass (reasoning off) |
+| `M-DeepSeekPro-Reason` | deepseek-v4-pro | tool + JSON | Value passed, **code fence** |
+| `M-Haiku-Quick` | claude-haiku-5.5 | tool + JSON | Pass |
+| `M-Haiku-Balanced` | claude-haiku-5.5 | response | Pass |
+| `M-Qwen-Lite` | qwen3.8-flash | tool + JSON | Pass (reasoning off) |
+| `L-GLM-Extract` | glm-5.3-flash | response, tool, JSON | 3 steps passed |
+| `Free-Nemotron-Visual` | nemotron-3.5-super-vl:free | response, tool, image | Conditional pass |
+| `MM-MiMo-Inspect` | mimo-v2.6-flash | image | Value passed, **key mismatch** |
+| `MM-Gemini-Inspect` | gemini-4-argon | image | Reading accurate |
+| `MM-Gemini-Reason` | gemini-4-argon | image (reasoning) | Maximum, minimum, and difference of 70 correct |
 
-17경로 모두 기능적으로 응답했고, 도구가 필요한 경로는 실제로 도구를 실행했습니다. 실패는 없었지만 **형식 편차 두 건**이 나왔습니다.
+All 17 routes functionally responded, and the routes that need tools actually ran them. There were no failures, but there were **two format deviations**.
 
-- `M-DeepSeekPro-Reason` 은 JSON 을 ```json 코드펜스로 감쌌습니다. 값은 정확하므로 소비자가 펜스를 벗기는 후처리를 넣어야 합니다.
-- `MM-MiMo-Inspect` 는 키를 `route` 가 아니라 `route set` 으로 합쳐 반환했습니다. 값은 맞지만 스키마를 그대로 신뢰하면 파싱이 깨집니다.
+- `M-DeepSeekPro-Reason` wrapped its JSON in a ```json code fence. The values are correct, so consumers need post-processing that strips the fence.
+- `MM-MiMo-Inspect` returned the keys merged as `route set` instead of `route`. The values are correct, but parsing breaks if the schema is trusted as-is.
 
-**주의해서 볼 결과 하나.** 무료 경로에 `echo TOOL-OK` 를 시키자 도구를 실행하지 않고 응답만 `TOOL-OK` 로 지어냈습니다(transcript 에 tool 단계 없음, `api_calls=1`). 추측할 수 없는 값(`md5sum` 앞 12자)으로 다시 시키자 실제로 실행해 정확한 값을 반환했습니다. 즉 무료 경로는 **결과를 예측할 수 있는 명령에서 도구를 건너뛸 수 있으므로**, 배정 시 "실행하지 않으면 실패로 간주한다" 같은 강제 조건을 계약에 넣어야 합니다. 이는 이 경로만의 문제가 아니라 작은 모델 전반의 위험이므로, 자식 결과를 받을 때 도구 흔적을 함께 확인하는 편이 안전합니다.
+**One result to watch.** When `Free-Nemotron-Visual` was asked to run `echo TOOL-OK`, it did not execute the tool; it returned `TOOL-OK` as a fabricated response (no tool step in the transcript, `api_calls=1`). When asked for a value that cannot be guessed (the first 12 characters of `md5sum`), it did run the tool and returned the correct value. This means the free route **can skip tool use when the result is predictable from the command**, so the contract for assignments should include a condition that treats not executing the tool as a failure. This is not a problem unique to this route; it is a risk across small models in general, so when receiving child results, it is safer to also check the tool trace.
 
-**아직 확인하지 않은 것:** 품질(같은 과제를 Quick/Balanced/Deep 으로 비교), 실제 비용(`usage.cost`), 지연 분포, 도구 왕복이 여러 번 필요한 다단계 작업, 이미지 2장 이상 동시 입력, 경로별 반복 실행의 분산.
+**Not yet checked:** quality (comparing Quick, Balanced, and Deep on the same task), actual cost (`usage.cost`), latency distribution, multi-step tasks requiring several tool round trips, simultaneous input of two or more images, and variance from repeated runs of each route.
 
-## 실사용 기록
+## Usage Log
 
-프로브는 "경로가 작동한다"까지만 증명합니다. 어떤 경로가 실제로 값을 하는지는 실사용 기록으로 판단합니다. `docs/validation/usage-log.csv` 에 한 줄씩 남기십시오.
+A probe only shows that a route works. Whether a route actually adds value is judged from usage records. Record one line per task in `docs/validation/usage-log.csv`.
 
-| 열 | 넣을 값 |
+| Column | Value to enter |
 |---|---|
-| `date` | 2026-10-30 형식 |
-| `route` | `delegate_task` 에 넘긴 option 이름 |
-| `model` | 자식이 실제로 쓴 모델. `%LOCALAPPDATA%\hermes\cache\delegation\live\<delegation_id>\manifest.json` 의 `model` 값 |
-| `task_type` | 추출·요약·구현·디버깅·시각 판독 같은 짧은 분류 |
+| `date` | Format `2026-10-30` |
+| `route` | The option name passed to `delegate_task` |
+| `model` | The model the child actually used. The `model` value in `%LOCALAPPDATA%\hermes\cache\delegation\live\<delegation_id>\manifest.json` |
+| `task_type` | A short category such as extraction, summarization, implementation, debugging, or visual reading |
 | `outcome` | `ok` / `partial` / `fail` |
-| `escalated_to` | 승격했다면 올린 경로, 아니면 비움 |
-| `tool_evidence` | 자식이 실제로 도구를 실행했는지 `y`/`n` (transcript 의 tool 단계 확인) |
-| `cost_usd` | 실제 청구액을 확인했을 때만. 모르면 비움 — 추정치를 적지 않음 |
-| `minutes` | 체감 소요. 정밀 측정이 아니면 대략값 |
-| `note` | 실패 원인, 형식 편차, 다시 쓸지 여부 |
+| `escalated_to` | The route it was promoted to, if promoted; otherwise leave empty |
+| `tool_evidence` | Whether the child actually ran a tool: `y` / `n` (check the tool steps in the transcript) |
+| `cost_usd` | Only when the actual charge has been checked. Leave empty if unknown; do not record estimates |
+| `minutes` | Perceived duration. A rough value is fine unless it is a precise measurement |
+| `note` | Failure cause, format deviations, whether to use the route again |
 
-최소한 `date`·`route`·`task_type`·`outcome` 네 개만 채워도 승격률과 경로별 실패 유형이 보입니다. 30건쯤 모이면 경로별 성공률과 승격 사유를 표로 만들 수 있고, 그때 임계값과 기본 경로를 조정합니다.
+Filling in at least the four columns `date`, `route`, `task_type`, and `outcome` makes escalation rates and per-route failure types visible. After about 30 entries, success rates per route and escalation reasons can be tabulated, and the thresholds and default route can be adjusted then.
 
-## 산출물
+## Deliverables
 
-1. `docs/validation/live-probes-20261030.json` — 원자료
-2. 이 문서 아래에 경로별 요약 표 추가
-3. 통과 경로만 `core/policy/routing-policy.md` 의 배정 예시에 반영할지 별도 판단
+1. `docs/validation/live-probes-20261030.json`: raw data
+2. A per-route summary table added below this document
+3. A separate decision on whether to reflect the passing routes in the assignment examples in `core/policy/routing-policy.md`
 
-## 구독 고성능 경로 실호출 (2026-12-09 추가, 미실행)
+## Live Calls on Subscription High-Performance Routes (added 2026-12-09, not run)
 
-고성능 4경로를 구독 플랜으로 옮겼습니다. 적용 뒤 새 세션에서 경로마다 한 번씩, 이전과 같은 세 단계(응답·도구 왕복·구조화 출력)를 돌립니다. 추가로 **사용량이 어디서 빠지는지**를 각 서비스 화면에서 확인합니다.
+The four high-performance routes were moved to subscription plans. After application, run the same three steps as before (response, tool round trip, structured output) once per route in a new session. In addition, check **where usage is being deducted** on each service's usage screen.
 
-| 경로 | 공급자 / 모델 | 강도 | 추가 확인 |
+| Route | Provider / model | Strength | Additional check |
 |---|---|---|---|
-| `F-Sol-Standard` | openai-codex / gpt-6.2-sol | medium | ChatGPT 사용량 화면에서 Codex 한도가 줄었는지 |
-| `F-Astra-Deep` | openai-codex / gpt-6.2-astra | high | 위와 같음. Plus 에서 거부되지 않는지 |
-| `F-Sonnet-Code` | claude-subscription-directsdk-experimental / claude-sonnet-5-5 | medium | claude.ai 사용량에서 플랜 한도가 줄었는지, 추가 크레딧이 차감되지 않았는지(1M 창) |
-| `F-Sonnet-Debug` | 위와 같음 | high | 위와 같음 |
+| `F-Sol-Standard` | openai-codex / gpt-6.2-sol | medium | On the ChatGPT usage screen, whether the Codex limit decreased |
+| `F-Astra-Deep` | openai-codex / gpt-6.2-astra | high | Same as above. Whether it is rejected on Plus |
+| `F-Sonnet-Code` | claude-subscription-directsdk-experimental / claude-sonnet-5-5 | medium | On the claude.ai usage screen, whether the plan limit decreased, and whether extra credits were deducted (1M window) |
+| `F-Sonnet-Debug` | Same as above | high | Same as above |
 
-크레딧이 차감되면 그 경로는 바로 되돌리고(백업 config 복원) 결과를 여기에 기록합니다.
+If credits are deducted, revert that route immediately (restore the backup config) and record the result here.
 
-### 결과 (2026-12-09, 적용 직후 첫 실호출)
+### Results (2026-12-09, first live calls right after application)
 
-경로마다 터미널 도구를 한 번 쓰고 한 줄로 답하는 작업을 보냈습니다. 자식 모델의 자기 보고 대신 Hermes `agent.log` 로 실제 공급자와 모델을 확인했습니다.
+For each route, a terminal tool was used once and a task asking for a one-line answer was sent. Instead of relying on the child model's self-report, the actual provider and model were confirmed from Hermes `agent.log`.
 
-| 경로 | 로그상 공급자 / 모델 | 결과 |
+| Route | Provider / model in log | Result |
 |---|---|---|
-| `F-Sonnet-Code` | claude-subscription-directsdk-experimental (`process://`) / claude-sonnet-5-5 | 도구 왕복 통과, API 2회, 8.7초 |
-| `F-Sol-Standard` | openai-codex (`chatgpt.com/backend-api/codex`) / gpt-6.2-sol | 도구 왕복 통과, API 2회, 10.1초 |
-| `F-Astra-Deep` | openai-codex / gpt-6.2-astra | 도구 왕복 통과, API 2회, 5.9초 |
-| `F-Sonnet-Debug` | claude-subscription-directsdk-experimental / claude-sonnet-5-5 | 도구 왕복 통과, API 2회, 9.4초 |
+| `F-Sonnet-Code` | claude-subscription-directsdk-experimental (`process://`) / claude-sonnet-5-5 | Tool round trip passed; 2 API calls; 8.7 s |
+| `F-Sol-Standard` | openai-codex (`chatgpt.com/backend-api/codex`) / gpt-6.2-sol | Tool round trip passed; 2 API calls; 10.1 s |
+| `F-Astra-Deep` | openai-codex / gpt-6.2-astra | Tool round trip passed; 2 API calls; 5.9 s |
+| `F-Sonnet-Debug` | claude-subscription-directsdk-experimental / claude-sonnet-5-5 | Tool round trip passed; 2 API calls; 9.4 s |
 
-구조화 출력 단계와 사용량이 플랜 한도에서 빠졌는지(크레딧 차감 여부)는 아직 확인하지 않았습니다.
+Not yet checked: whether the structured-output step passes, and whether usage was deducted from the plan limit (or credits were charged).
 
-## 2026-12-09 개편 후 남은 실호출 (미실행)
+## Remaining Live Calls After the 2026-12-09 Revision (not run)
 
-| 경로 | 공급자 / 모델 | 확인할 것 |
+| Route | Provider / model | What to check |
 |---|---|---|
-| `F-Opus-Deep` | claude-subscription-directsdk-experimental / claude-opus-5-5 | 크레딧 없이 도는지(Pro). 거절되면 `configure --exclude F-Opus-Deep` |
-| `M-Haiku-Quick`·`M-Haiku-Balanced` | 같은 플러그인 / claude-haiku-5-5 | 1M 창으로 보내도 플랜 한도에서 도는지 |
-| `M-Terra-*` | openai-codex / gpt-6.1-terra | 도구 왕복 |
-| `L-Luna-Extract` | openai-codex / gpt-6-luna | 도구 왕복 |
-| 대체 전환 | 위 경로의 `fallback_providers` | 한도 초과 시 다른 구독으로 넘어가는지(인위로 만들기 어려우므로 실제 발생 시 `agent.log` 로 확인) |
-
+| `F-Opus-Deep` | claude-subscription-directsdk-experimental / claude-opus-5-5 | Whether it runs without credits (Pro). If rejected, `configure --exclude F-Opus-Deep` |
+| `M-Haiku-Quick` and `M-Haiku-Balanced` | Same plugin / claude-haiku-5-5 | Whether it runs within the plan limit even when sent with the 1M window |
+| `M-Terra-*` | openai-codex / gpt-6.1-terra | Tool round trip |
+| `L-Luna-Extract` | openai-codex / gpt-6-luna | Tool round trip |
+| Fallback switch | `fallback_providers` of the routes above | Whether it switches to another subscription when the limit is exceeded. Hard to create artificially, so check `agent.log` when it actually occurs |

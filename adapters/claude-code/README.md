@@ -6,31 +6,31 @@ and scope decisions: `docs/claude-codex-adapter-plan.md` (repo root).
 
 ```text
 adapters/claude-code/
-  model-capabilities.json   원본 네이티브 모델 능력 스냅샷 (Hermes 의 core/spec/model-capabilities.json
-                             에 대응하지만 Claude 모델 별칭/ID 기준. 수집일·출처 포함)
-  .claude-plugin/marketplace.json  로컬 마켓플레이스 (루트 = 이 디렉터리, source ./plugin/subagent-routing-kit)
-  sync_plugin.py             core/eligibility, 스냅샷, core/policy 를 plugin/ 사본으로 복사
+  model-capabilities.json   Source snapshot of native model capabilities (the counterpart of Hermes'
+                             core/spec/model-capabilities.json, keyed by Claude model alias/ID; includes collection date and source)
+  .claude-plugin/marketplace.json  Local marketplace (root = this directory, source ./plugin/subagent-routing-kit)
+  sync_plugin.py             Copies core/eligibility, the snapshot and core/policy into plugin/
   plugin/subagent-routing-kit/
     .claude-plugin/plugin.json
     hooks/hooks.json         {"hooks": {"PreToolUse": ...}} (wrapper required), matcher "Agent|Task"
-    guard_hook.py             훅 진입점 (stdin JSON -> stdout 판정 JSON)
-    guard.py                  순수 판정 로직 (관측 가능한 model/effort 만 core 판정에 전달)
-    agent_frontmatter.py      YAML frontmatter 부분집합 파서 + 파싱 불가 파일 건너뛰기 (표준 라이브러리만)
-    eligibility_rules.py      core/eligibility/rules.py 사본 (sync_plugin.py 로 동기화)
-    capabilities.json         model-capabilities.json 사본
+    guard_hook.py             Hook entry point (stdin JSON -> stdout verdict JSON)
+    guard.py                  Pure decision logic (passes only the observable model/effort to the core judge)
+    agent_frontmatter.py      Parser for a YAML frontmatter subset; skips unparseable files (stdlib only)
+    eligibility_rules.py      Copy of core/eligibility/rules.py (kept in sync by sync_plugin.py)
+    capabilities.json         Copy of model-capabilities.json
     skills/subagent-orchestration/SKILL.md
-    README.md                 플러그인 설치·범위·한계
+    README.md                 Plugin installation, scope and limitations
 ```
 
-## 사용
+## Usage
 
 ```bash
-# 사본 동기화 (core/ 또는 model-capabilities.json 을 고치면 실행)
+# Sync the copies (run after editing core/ or model-capabilities.json)
 python adapters/claude-code/sync_plugin.py
-python adapters/claude-code/sync_plugin.py --check   # 일치 여부만 검사
+python adapters/claude-code/sync_plugin.py --check   # only check that the copies match
 
-# 단위 테스트 (plain python3 로 통과해야 함 — 플러그인은 표준 라이브러리만 사용)
+# Unit tests (must pass with plain python3; the plugin uses the standard library only)
 python3 -m unittest tests.test_claude_code_routing_guard
 ```
 
-설치·훅 동작 범위는 `plugin/subagent-routing-kit/README.md`를 보십시오.
+For installation and what the hook covers, see `plugin/subagent-routing-kit/README.md`.

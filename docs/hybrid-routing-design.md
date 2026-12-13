@@ -1,136 +1,166 @@
-# 하이브리드 라우팅 설계: 규칙 코드 + 전용 결정 모델 + 고성능 부모
+# Hybrid routing design: rule code + dedicated decision model + high-capability parent
 
-## 상태
+## Status
 
-2026-10-30 조사·설계 단계. 운영 설정, 부모 모델, 17개 model_map 경로는 변경하지 않았다. Jev API는 호출하지 않았다(Docker에서 OpenRouter 키를 읽을 수 없고, 유료 호출 승인도 없었다). 아래 정확도·절감 효과는 검증된 수치가 아니라 **검증해야 할 가설**이다.
+Investigation and design stage as of 2026-10-30. Operational settings, the parent model, and the 17 model_map routes were
+not changed. The Jev API was not called (the OpenRouter key cannot be read from Docker, and paid calls were not approved).
+The accuracy and savings figures below are **hypotheses to verify**, not verified numbers.
 
-## 결론
+## Conclusion
 
-전용 결정 모델은 **라우팅 추천과 사전 필터링**에 적합하다. 다만 안전·자격 조건은 신경망에 맡기지 않고 코드로 고정하고, 애매하거나 위험한 건은 고성능 부모가 결정한다.
+A dedicated decision model is suited to **routing recommendation and pre-filtering**. However, safety and eligibility
+conditions are fixed in code and not left to the neural network. Ambiguous or risky cases are decided by the high-capability parent.
 
 ```text
-요청/작업
-  ① 규칙 코드: 자격·금지 조건 확정 (모달리티, 입력 길이, 쓰기 범위, 승인, 활성 option, 옵션 호환, 무료→유료 금지)
-  ② 결정 모델(Jev 등): 작업 유형·난도·위험·검토 필요성을 확률로 분류 → 추천 티어/변형
-  ③ 게이트: 확신 높고 저위험 → 추천 채택 / 낮은 확신·고위험·충돌 → 부모 판단
-  ④ 고성능 부모: 최종 배정·승격·중단
-  ⑤ 실행 후 결과와 비용을 기록 → 임계값 재보정
+Request/task
+  ① Rule code: fix eligibility and prohibition conditions (modality, input length, write scope, approval, active option, option compatibility, no free→paid)
+  ② Decision model (Jev, etc.): classify task type, difficulty, risk, and need for review as probabilities → recommended tier/variant
+  ③ Gate: high confidence and low risk → accept recommendation / low confidence, high risk, or conflict → parent decides
+  ④ High-capability parent: final assignment, promotion, or stop
+  ⑤ After execution, record results and cost → recalibrate thresholds
 ```
 
-## 조사한 방식
+## Approaches surveyed
 
-| 방식 | 하는 일 | 이번 구성에서의 판단 |
+| Approach | What it does | Judgment for this setup |
 |---|---|---|
-| Jev Decisions API | 상태+질문을 받아 Choice/Noul/Score 형식의 타입 답과 확률 반환. 텍스트·추론 설명 없음 | **분류·위험 판정·검증 게이트에 적합**. 라우팅 추천기로 1순위 후보[17][20][21] |
-| Jev Router (`typesafe/jev-router`) | 요청마다 모델과 추론 강도를 선택해 그 모델이 응답 생성. cost_tier·모델 포함/제외 선호 지원 | **자동 선택기이지 명시적 변형 체계의 대체재가 아님**. 실험용 후보[16] |
-| RouteLLM | 강/약 두 모델 사이 라우팅. BERT·행렬분해 등. 임계값 보정 | 17개 변형·추론 옵션 선택에는 구조가 맞지 않음. 비용 임계값 보정 아이디어만 참고[18] |
-| vLLM Semantic Router | 신호 추출→정책→후보 선택→모델 풀. 자격 조건을 먼저 두고 최적화를 나중에 적용 | 구조 원칙은 이번 설계와 일치. 자체 운영형 인프라라 현 단계에는 과함[19][23] |
+| Jev Decisions API | Takes state + question and returns typed answers in Choice/Noul/Score format with probabilities. No text or reasoning explanation | **Suited to classification, risk judgment, and verification gates**. First-choice candidate as routing recommender[17][20][21] |
+| Jev Router (`typesafe/jev-router`) | Selects a model and reasoning effort per request, and that model generates the response. Supports cost_tier and model include/exclude preferences | **An automatic selector, not a replacement for the explicit variant scheme**. Experimental candidate[16] |
+| RouteLLM | Routes between two models, strong and weak. BERT, matrix factorization, etc. Threshold calibration | Structure does not fit selecting among 17 variants and reasoning options. Only the idea of calibrating cost thresholds is referenced[18] |
+| vLLM Semantic Router | Signal extraction → policy → candidate selection → model pool. Eligibility conditions come first, optimization is applied later | Structural principle matches this design. Too heavy for the current stage because it is self-hosted infrastructure[19][23] |
 
-## 전용 결정 모델이 맞는 일 / 맞지 않는 일
+## What a dedicated decision model is and is not suited for
 
-| 맞는 일 | 맞지 않는 일 |
+| Suited for | Not suited for |
 |---|---|
-| 작업 유형 분류(추출, 소규모 수정, 다단계 구현, 시각 판독 등) | 권한·승인·삭제·배포 허용 여부의 최종 결정 |
-| 난도·정밀도 점수화 | 옵션 호환성 검증(모델이 지원하는 추론/속도 값) |
-| 위험 신호 탐지(파괴적 변경, 외부 영향, 보안 경계) | 입력 길이/모달리티 같은 결정적 조건 |
-| 독립 검토 필요성, 병렬 가능성, 모호성 판정 | 복잡한 충돌 판정과 최종 승격 결정 |
-| 자식 결과가 요구사항에 부합하는지 빠른 1차 검사 | 사실·보안·테스트 통과의 증명 |
+| Task type classification (extraction, small edits, multi-step implementation, visual reading, etc.) | Final decision on permission, approval, deletion, or deployment |
+| Difficulty and precision scoring | Option compatibility checks (reasoning/speed values the model supports) |
+| Risk signal detection (destructive changes, external impact, security boundaries) | Deterministic conditions such as input length or modality |
+| Judging need for independent review, parallelizability, ambiguity | Complex conflict judgment and final escalation decisions |
+| Quick first-pass check of whether child results meet requirements | Proof of facts, security, or test passing |
 
-Jev는 텍스트·추론·설명을 반환하지 않는다. 설명이 필요하면 별도 채팅 모델이나 부모가 근거를 작성해야 한다.[17]
+Jev does not return text, reasoning, or explanations. If an explanation is needed, a separate chat model or the parent must write the rationale.[17]
 
-## 제안 질문 세트 (v0, 검증 전)
+## Proposed question set (v0, unverified)
 
-한 요청에 독립 질문을 함께 보낼 수 있고 질문은 서로의 답을 보지 못한다.[20]
+One request can carry independent questions together, and the questions cannot see each other's answers.[20]
 
-| 질문 | 형식 | 용도 |
+| Question | Format | Purpose |
 |---|---|---|
-| task_policy | Choice | L1/L2/M1/M2/F1/F2/V1/V2 중 추천. F3·E0는 분류기가 선택하지 않고 규칙/사용자 지시로만 진입 |
-| reasoning_need | Score | 낮음/보통/높음 → 후보 변형의 추론 강도 선택 참고 |
-| high_risk | Noul | 파괴적·외부 영향·보안·동시성 가능성. **위험만 올릴 수 있고 승인 면제 불가** |
-| needs_independent_review | Noul | 독립 검토 추가 권고 |
-| parallelizable | Noul | 독립 범위 분할 가능성 |
-| ambiguous_requirements | Noul | 높으면 자식에게 보내기 전에 부모가 계약 보완 |
-| visual_task | Noul | 이미지 판독/시각 추론 경로 후보 |
+| task_policy | Choice | Recommendation among L1/L2/M1/M2/F1/F2/V1/V2. F3 and E0 are not selected by the classifier and are entered only by rule or user instruction |
+| reasoning_need | Score | Low/medium/high → reference for choosing the reasoning effort of the candidate variant |
+| high_risk | Noul | Destructive, external impact, security, or concurrency possibility. **Can only raise risk; approval cannot be waived** |
+| needs_independent_review | Noul | Recommends adding independent review |
+| parallelizable | Noul | Possibility of splitting into independent scopes |
+| ambiguous_requirements | Noul | If high, the parent supplements the contract before sending to a child |
+| visual_task | Noul | Candidate for the image reading/visual reasoning path |
 
-질문 문구와 기준은 TypeSafe 방식대로 입력 상태가 아니라 `criteria`에 정의한다. 이름은 이 설계에서의 임시 명칭이다.[22]
+Question wording and criteria are defined in `criteria`, not in the input state, following the TypeSafe approach. The names are
+provisional labels for this design.[22]
 
-## 반드시 코드로 고정할 하드 규칙
+## Hard rules fixed in code
 
-분류 결과보다 먼저 적용하며 신경망 확률로 우회하지 않는다.
+These are applied before classification results and are not bypassed by neural network probabilities.
 
-1. 현재 `delegate_task` option enum에 없는 경로는 선택 불가.
-2. 모델의 추론 지원 집합 밖 값, 필수 추론 모델의 `none`, 미지원 속도 옵션 금지.
-3. 이미지가 아닌 음성·영상 직접 전달 가정 금지.
-4. 입력 길이 기반 제약(Haiku 100K 이상, 대형 컨텍스트 할증, 컨텍스트 초과) 적용.
-5. 무료→유료 자동 전환 금지, 승인 필요한 외부 변경 금지.
-6. 쓰기 소유권 충돌 시 직렬화.
-7. 분류 실패·저확신 시 임의의 저가 경로로 낙하하지 않고 부모에게 이관.
+1. A path not in the current `delegate_task` option enum cannot be selected.
+2. Values outside a model's supported reasoning set, `none` for a model that requires reasoning, and unsupported speed options are prohibited.
+3. Assuming direct delivery of audio or video rather than images is prohibited.
+4. Input-length-based constraints apply (Haiku 100K or more, large-context surcharge, context overflow).
+5. Automatic free→paid switching is prohibited, and externally visible changes requiring approval are prohibited.
+6. On write-ownership conflicts, serialize.
+7. On classification failure or low confidence, do not fall through to an arbitrary cheap path. Hand off to the parent.
 
-이는 vLLM Semantic Router도 강조하는 순서와 같다. 자격 조건이 먼저 경로를 적합/부적합으로 만들고, 비용·지연 최적화는 그다음이다.[23]
+This is the same order that vLLM Semantic Router emphasizes: eligibility conditions first classify a path as fit or unfit, and cost and latency optimization comes after.[23]
 
-## 비대칭 안전 정책
+## Asymmetric safety policy
 
-- `high_risk`가 높게 나오면 독립 검토·승인 요구를 **추가**할 수 있다.
-- `high_risk`가 낮게 나와도 하드 규칙·사용자 승인 요구를 **제거할 수 없다**.
-- 낮은 티어 추천은 하드 규칙과 모순이 없고 확신이 높으며 위험 질문이 낮을 때만 채택한다.
-- 높은 티어 추천은 비용을 올리므로 부모가 필요성을 확인한다.
-- 확신 지표는 작업 실행이 안전하다는 보증이 아니라 답변 분포의 집중도다. 임계값은 오류 비용으로 정한다.[20][24]
+- If `high_risk` comes out high, independent review and approval requirements can be **added**.
+- If `high_risk` comes out low, hard rules and user approval requirements **cannot be removed**.
+- A lower-tier recommendation is accepted only when it does not conflict with hard rules, confidence is high, and the risk question is low.
+- A higher-tier recommendation raises cost, so the parent confirms the need.
+- The confidence indicator is not a guarantee that task execution is safe; it is the concentration of the answer distribution. Thresholds are set by the cost of error.[20][24]
 
-## 확신 처리 (초기 설계, 보정 필수)
+## Confidence handling (initial design, calibration required)
 
-TypeSafe 문서는 보수적 임계값에서 시작해 자체 데이터로 조정하고, 위험이 클수록 임계값을 높이라고 설명한다. Noul의 시작점으로 yes 0.7 / no 0.3을 제시한다.[24] 이 값은 출발점일 뿐 이 프로젝트의 검증값이 아니다.
+The TypeSafe documentation says to start with conservative thresholds, tune them on your own data, and raise thresholds as risk grows. It suggests yes 0.7 / no 0.3 as a starting point for Noul.[24] These values are only a starting point and are not validated values for this project.
 
-| 영역 | 처리 |
+| Area | Handling |
 |---|---|
-| 추천 티어가 하드 규칙과 모순 | 즉시 폐기, 부모 이관 |
-| 저위험 추출/변환 + 높은 확신 | 추천 채택 후보 |
-| 일반 구현 | 추천을 참고하되 부모 확인 |
-| 고위험 또는 모호성 높음 | 부모가 계약 보완·직접 결정 |
-| 응답 실패/타임아웃/비정상 형식 | 부모 판단으로 대체. 분류기 오류를 작업 실패로 만들지 않음 |
+| Recommended tier conflicts with a hard rule | Discard immediately, hand off to parent |
+| Low-risk extraction/transformation + high confidence | Candidate for accepting the recommendation |
+| General implementation | Refer to the recommendation but parent confirms |
+| High risk or high ambiguity | Parent supplements the contract or decides directly |
+| Response failure/timeout/abnormal format | Replace with parent judgment. Do not turn a classifier error into a task failure |
 
-## 비용·지연 (공개 가격 기반 추정, 미측정)
+## Cost and latency (estimated from public pricing, not measured)
 
-Jev 1.14는 OpenRouter 모델 페이지에서 입력 $0.042/M, 출력 $0, 컨텍스트 262K로 표시된다. 같은 페이지에서 P50 지연 약 0.11초가 보고되었다.[25] 입력 2,000토큰의 결정은 약 $0.000084이고 1,000건은 약 $0.084다. 이는 가격표 계산이며 실제 `usage.cost`와 지연은 우리 질문 세트에서 측정해야 한다. 상태를 길게 넣거나 질문을 늘리면 입력 토큰이 늘어 비용이 증가한다. 긴 입력·이미지에서의 지연과 정확도는 이 조사에서 확인하지 못했으므로 직접 측정한다.
+Jev 1.14 is shown on the OpenRouter model page at $0.042/M input, $0 output, and a 262K context. The same page reports a P50
+latency of about 0.11 seconds.[25] A decision with 2,000 input tokens costs about $0.000084, and 1,000 decisions cost about $0.084.
+This is a price-table calculation, not a measurement. The actual `usage.cost` and latency must be measured on our question set.
+Putting long state or adding questions increases input tokens and therefore cost. Latency and accuracy on long inputs or images
+were not confirmed in this investigation, so they must be measured directly.
 
-고성능 부모 호출을 줄이는 이득은 분류가 정확하고 부모가 추천을 믿고 넘길 수 있는 비율이 충분할 때만 생긴다. 모든 건을 부모가 다시 판단하면 비용만 추가된다.
+The benefit of reducing parent calls only arises when classification is accurate and the share of cases the parent can
+trust the recommendation and pass along is large enough. If the parent re-judges every case, only cost is added.
 
-## 도입 단계
+## Adoption stages
 
-1. **그림자 모드:** Jev는 추천만 기록하고 실제 라우팅은 부모가 결정. 최소 표본을 모아 부모 판단·실제 성공·재작업·비용과 비교.
-2. **보정:** 오분류 비용이 큰 방향부터 임계값 설정. 모델 버전은 고정(`typesafe/jev-1.14` 등)하고 `latest` 별칭은 임계값 재보정 전까지 사용하지 않는다. 문서 예시는 1.13과 1.14가 혼재하므로 호출 전에 모델 페이지에서 현재 ID를 재확인한다.[17][20][22]
-3. **부분 위임:** 저위험 L1/L2 추천만 부모 확인 없이 채택. 위험·모호성 질문은 에스컬레이션 전용.
-4. **재평가:** 승격률, 부모 이관율, 하향 라우팅 후 실패율, 총비용, 지연, 오분류 사례 검토. 성능이 부족하면 질문·기준을 수정하거나 사용 중단.
+1. **Shadow mode:** Jev only records recommendations, and the parent makes the actual routing decision. Collect a minimum sample
+   and compare against parent judgment, actual success, rework, and cost.
+2. **Calibration:** Set thresholds starting with the direction where misclassification cost is highest. Pin the model version
+   (e.g. `typesafe/jev-1.14`) and do not use the `latest` alias until thresholds are recalibrated. Example IDs in the docs mix 1.13
+   and 1.14, so confirm the current ID on the model page before calling.[17][20][22]
+3. **Partial delegation:** Accept only low-risk L1/L2 recommendations without parent confirmation. Risk and ambiguity questions are for escalation only.
+4. **Re-evaluation:** Review escalation rate, parent handoff rate, failure rate after downward routing, total cost, latency, and misclassified cases.
+   If performance is insufficient, revise the questions and criteria or stop using it.
 
-권장 통과 기준은 구현 전에 사용자와 확정한다. 최소한 고위험 정답 라벨에서 위험 누락이 0건이어야 하고, 저비용 경로 채택 후 승격률이 기존 부모 단독 판단보다 악화되지 않아야 한다. 구체 수치는 표본을 보고 정한다.
+Pass criteria should be agreed with the user before implementation. At minimum, there must be zero missed high-risk cases on
+high-risk ground-truth labels, and after accepting the low-cost path, the escalation rate must not be worse than the parent-only
+judgment baseline. Specific numbers will be set after reviewing the sample.
 
-## Jev Router 평가
+## Jev Router evaluation
 
-Jev Router는 요청마다 모델과 추론 강도를 선택하며, 비용 티어(`cost_tier`: low/medium/high)는 고정 모델이나 가격 상한이 아니라 라우팅 선호다. `models`/`allowed_models`는 라우팅 가능한 후보가 없으면 무시되는 선호 목록이고, `excluded_models`만 강한 제외다. 추론 강도(`reasoning.effort`)는 힌트일 뿐 최종 모델에 그대로 전달된다는 보장이 없다. 응답 메타데이터에 선택 모델과 후보별 예상 비용이 포함되지만 예상 비용은 실제 청구액이 아니다. 글로벌 데이터 리전과 허용된 워크스페이스에서만 사용할 수 있고 다른 라우터 모델과 결합할 수 없으며, 라우터가 불가하면 503을 반환한다.[16] 실제 청구 방식과 자동 대체 동작은 문서에서 확인하지 못했으므로 도입 전에 직접 검증한다.
+Jev Router selects a model and reasoning effort per request. The cost tier (`cost_tier`: low/medium/high) is a routing preference,
+not a fixed model or price cap. `models`/`allowed_models` are preference lists that are ignored if there are no routable candidates;
+only `excluded_models` is a strong exclusion. The reasoning effort (`reasoning.effort`) is a hint, and there is no guarantee that
+it is passed to the final model unchanged. The response metadata includes the selected model and estimated cost per candidate, but
+the estimated cost is not the actual billed amount. It is available only in the global data region and allowed workspaces, cannot be
+combined with other router models, and returns 503 if the router is unavailable.[16] The actual billing method and automatic
+fallback behavior were not confirmed in the documentation, so they must be verified directly before adoption.
 
-따라서 정확한 모델·추론 옵션·속도 호환을 통제하는 이번 17개 변형의 기본 경로로 쓰기에는 부적합하다. 안전하게 고려할 수 있는 용도는 다음뿐이다.
+Therefore it is not suitable as the default path for the 17 variants, where exact model, reasoning option, and speed compatibility
+must be controlled. The only safe uses to consider are:
 
-- 별도 `Auto-Experiment` 경로로 실제 비용·품질을 비교
-- 허용 모델/제외 목록으로 후보를 제한한 비교 실험
-- 라우팅 메타데이터로 부모의 추천과 비교
+- Compare actual cost and quality on a separate `Auto-Experiment` path
+- Experiments comparing candidates restricted by an allowed-model/excluded-model list
+- Comparing against the parent's recommendation using routing metadata
 
-현재 설치된 `model_map`은 `provider/model/base_url/api_key/api_mode/reasoning_effort/service_tier/fallback_providers`만 라우트로 전달한다. `plugins` 필드는 전달 경로가 확인되지 않았다. 따라서 `cost_tier`, 모델 포함/제외 목록을 서브에이전트 경로에서 쓸 수 있다고 가정하지 않는다. 가능한 것은 모델 ID만 지정한 기본 정책 실험이며 이것도 실호출 검증이 필요하다.
+The currently installed `model_map` passes only `provider/model/base_url/api_key/api_mode/reasoning_effort/service_tier/fallback_providers`
+to the route. The delivery path for the `plugins` field was not confirmed. Therefore, we do not assume that `cost_tier` or the model
+include/exclude lists can be used on the subagent path. What is possible is a default-policy experiment that specifies only model IDs,
+and even this requires live-call verification.
 
-## 연결 방식과 막힌 점
+## Connection methods and blockers
 
-| 방식 | 판단 |
+| Method | Judgment |
 |---|---|
-| Docker 스크립트가 Decisions API 직접 호출 | 현재 Docker는 OpenRouter 키를 읽을 수 없어 불가. 키를 컨테이너로 전달하는 방식은 기존 격리 정책과 충돌 |
-| 호스트 측 Hermes 플러그인 도구 `route_advice` | 가장 자연스러움. 키는 호스트에 두고 질문 세트·모델 고정·로그·실패 처리를 코드로 고정. 단 신규 플러그인 개발과 승인 필요 |
-| Jev Router를 model_map 경로로 등록 | 설정 변경 승인과 실호출 검증이 필요. 위 제한 때문에 실험용으로만 |
-| 전용 모델을 직접 자체 호스팅 | 이번 규모에는 과함 |
+| Docker script calls the Decisions API directly | Not possible: the current Docker cannot read the OpenRouter key. Passing the key into the container conflicts with the existing isolation policy |
+| Host-side Hermes plugin tool `route_advice` | Most natural. Keys stay on the host, and the question set, model pinning, logging, and failure handling are fixed in code. However, requires new plugin development and approval |
+| Register Jev Router as a model_map path | Requires config change approval and live-call verification. Experimental use only, because of the limitations above |
+| Self-host a dedicated model directly | Too heavy for this scale |
 
-## 개인정보·운영 주의
+## Privacy and operational notes
 
-- 분류 요청에 작업 설명과 파일 일부가 들어가면 외부 모델 호출이 된다. 비밀, 토큰, 개인정보, 창작 원문 전체를 보내지 않고 요약·메타데이터·길이·범위만 보낸다.
-- 사용할 모델의 데이터 보존·학습 정책은 호출 전에 OpenRouter 모델 페이지와 개인정보 설정에서 확인한다. OpenRouter에는 요청별 ZDR 제한(`zdr`) 기능이 있으나, 이 기능이 Decisions API나 Jev Router에 동일하게 적용되는지는 이 조사에서 확인하지 못했다.
-- 분류기를 도입해도 부모가 자식 결과의 근거를 검증하는 책임은 사라지지 않는다.
-- 학습·보정용 로그에는 작업 원문 대신 필요 최소 필드(task_id, 질문, 확률, 부모 결정, 결과, 비용)를 저장한다.
+- If the classification request includes a task description or part of a file, it becomes an external model call. Do not send secrets,
+  tokens, personal information, or full original creative text. Send only summaries, metadata, length, and scope.
+- Check the model's data retention and training policies on the OpenRouter model page and in privacy settings before the call. OpenRouter
+  has a per-request ZDR restriction (`zdr`) feature, but this investigation did not confirm whether it applies equally to the Decisions API
+  and Jev Router.
+- Introducing a classifier does not remove the parent's responsibility to verify the basis of child results.
+- Logs for training and calibration store only the minimum necessary fields (task_id, question, probability, parent decision, result, cost),
+  not the original task text.
 
-## 지금 달성한 것 → 다음 단계
+## Achieved so far → next steps
 
-외부 라우팅 방식 조사·역할 경계·질문 세트·안전 규칙 설계 → 호스트 측 플러그인 개발 여부와 유료 그림자 테스트 범위 승인 후, 소규모 라벨 데이터로 Jev 추천과 부모 판단을 비교.
+Investigated external routing approaches, defined role boundaries, designed the question set and safety rules → after approval of host-side
+plugin development and the scope of paid shadow testing, compare Jev recommendations with parent judgment on a small labeled dataset.
