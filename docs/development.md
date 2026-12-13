@@ -79,7 +79,7 @@ python adapters/hermes/sync_plugin.py --check
 
 ```bash
 python -m unittest discover -s tests -t .      # unit tests (pytest not required). If jsonschema is installed, also checks that the contract validator agrees with the schema
-python -m pyflakes core adapters tools tests bench
+python -m flake8 --select=F core adapters tools tests bench   # pyflakes ignores the noqa on package re-exports
 python tools/check_core_neutral.py             # checks that core/ has no agent-specific dependent terms
 ```
 
@@ -89,8 +89,8 @@ The plugin path (guard hook) must work without external packages, so it must als
 
 `core/` is the source of truth. The plugin's `_kit/`, the skill copy and the Claude Code and Codex plugin copies are committed copies, refreshed by the four `sync_*.py` scripts (`adapters/hermes/sync_skill.py`, `adapters/hermes/sync_plugin.py`, `adapters/claude-code/sync_plugin.py`, `adapters/codex/sync_plugin.py`). Drift is blocked in two places:
 
-- **Local:** enable the pre-commit hook once per clone with `git config core.hooksPath .githooks`. It runs every `--check` plus `tools/check_core_neutral.py` and refuses the commit on drift. Set `PYTHON` to an interpreter that has `requirements.txt` installed if `python3` lacks them. `git commit --no-verify` skips it.
-- **Remote:** `.github/workflows/ci.yml` runs on every push to `main` and every pull request: a stdlib-only job (neutrality check and plugin-path tests), a `sync-check` job (all four `--check` commands) and a test job on Python 3.13 and 3.14 (unit tests and `flake8 --select=F`, which honors the `noqa` on package re-exports where pyflakes does not). Mark these jobs as required status checks in the branch protection rules so a drifted copy cannot be merged.
+- **Local:** enable the pre-commit hook once per clone with `git config core.hooksPath .githooks`. It runs every `--check` plus `tools/check_core_neutral.py` and refuses the commit on drift. The hook uses `$PYTHON`, else `python3`, `python` or `py`; the interpreter needs `requirements.txt` installed, otherwise the failing script's error is printed. It checks the working tree rather than the index, so CI stays the authoritative gate. `git commit --no-verify` skips it.
+- **Remote:** `.github/workflows/ci.yml` runs on every push to `main` and every pull request: a stdlib-only job (neutrality check and plugin-path tests), a `sync-check` job (all four `--check` commands) and a test job on Python 3.13 and 3.14 (unit tests and `flake8 --select=F`, which honors the `noqa` on package re-exports where pyflakes does not). Mark `stdlib-only`, `sync-check`, `test (3.13)` and `test (3.14)` as required status checks in the branch protection rules so a drifted copy cannot be merged.
 
 ## Hard-rule checker API
 

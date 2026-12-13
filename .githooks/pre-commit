@@ -1,17 +1,30 @@
 #!/bin/sh
 # Blocks a commit when a committed copy (plugin _kit, skill, Claude Code, Codex) has drifted from core/.
 # Enable once per clone: git config core.hooksPath .githooks
-# Skip in an emergency: git commit --no-verify (CI still checks the same thing).
-set -e
-cd "$(git rev-parse --show-toplevel)"
+# Needs an interpreter with requirements.txt installed: set PYTHON (one word; on Windows a venv's python.exe works)
+# or the hook tries python3, python, then py. It checks the working tree, not the index; CI is the authoritative gate.
+# Skip in an emergency: git commit --no-verify
+cd "$(git rev-parse --show-toplevel)" || exit 1
 
-PY="${PYTHON:-python3}"
+PY="$PYTHON"
+if [ -z "$PY" ]; then
+  for c in python3 python py; do
+    if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
+  done
+fi
+[ -n "$PY" ] || { echo "pre-commit: no Python interpreter found; set PYTHON." >&2; exit 1; }
+
 fail=0
 for s in hermes/sync_skill hermes/sync_plugin claude-code/sync_plugin codex/sync_plugin; do
-  if ! "$PY" "adapters/$s.py" --check >/dev/null 2>&1; then
-    echo "pre-commit: adapters/$s.py --check failed. Run 'python adapters/$s.py' and stage the updated copies." >&2
+  if ! out=$("$PY" "adapters/$s.py" --check 2>&1); then
+    echo "pre-commit: adapters/$s.py --check failed. If copies drifted, run 'python adapters/$s.py' and stage the result:" >&2
+    echo "$out" | tail -n 8 >&2
     fail=1
   fi
 done
-"$PY" tools/check_core_neutral.py >/dev/null || { echo "pre-commit: core/ is not framework-neutral." >&2; fail=1; }
+if ! out=$("$PY" tools/check_core_neutral.py 2>&1); then
+  echo "pre-commit: core/ is not framework-neutral:" >&2
+  echo "$out" | tail -n 8 >&2
+  fail=1
+fi
 exit $fail
