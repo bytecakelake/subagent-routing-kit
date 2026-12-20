@@ -247,9 +247,19 @@ class SyncCli(TempDirCase):
         copied = {dst.relative_to(sync_plugin.SKILL_DST).as_posix()
                   for _, dst in sync_plugin.MAPPING if sync_plugin.SKILL_DST in dst.parents}
         source = {f.relative_to(sync_plugin.SKILL_SRC).as_posix()
-                  for f in sync_plugin.SKILL_SRC.rglob("*") if f.is_file()}
+                  for f in sync_plugin.SKILL_SRC.rglob("*")
+                  if f.is_file() and "__pycache__" not in f.parts and not f.name.startswith(".")}
         self.assertEqual(copied, source)
         self.assertIn("SKILL.md", copied)
+
+    def test_editor_leftovers_in_the_skill_source_are_not_shipped(self):
+        src = self.tmp / "skill-src"
+        (src / "references").mkdir(parents=True)
+        for name in ("SKILL.md", "references/a.md", ".DS_Store", "SKILL.md~", "references/.a.md.swp"):
+            self.write("skill-src/" + name, "x")
+        with mock.patch.object(sync_plugin, "SKILL_SRC", src):
+            shipped = [f.relative_to(src).as_posix() for f in sync_plugin.skill_files()]
+        self.assertEqual(shipped, ["SKILL.md", "references/a.md"])
 
 
 class ValidateInstalledCli(TempDirCase):

@@ -41,22 +41,25 @@ During installation Hermes asks whether to prepare the Python dependencies (`orj
 | `hermes routing-kit install-schedule` | Writes `routing-kit-update.py` into `<HERMES_HOME>/scripts` so a cron job can run `update --apply` on the host on a schedule |
 | `hermes routing-kit validate` | Checks that the installed Hermes reads the map as intended (current config by default, or `--file`) |
 
-The kit ships no route list. The map lives only in your Hermes config, and you or an agent curate it. The plugin registers two skills, loaded as `routing-kit:<name>` (plugin skills do not appear in the plain skill list). `routing-kit:subagent-orchestration` is the delegation policy (routing, task contract, verification), so one install brings both. `routing-kit:model-map` tells an agent how to curate routes (facts first, tier coverage, plan quota before metered, pinned IDs, description format, opt-in cross-plan fallback) and how to check, apply and probe them. Both editing paths, by hand or by agent, end in the same `check`. It rejects description fields (`tier`, `reasoning`, `billing`) that disagree with the route's settings, any mention of a fallback in a description, fallbacks to the same plan or to a metered model, a missing `fallback_providers` key (which would inherit the global chain), and every hard rule above. Arguments after a subcommand are passed through to the repo script unchanged. The scripts run with the same Python as Hermes but in a **separate process**, so the `core` and `adapters` modules never mix into the Hermes process. For another profile, use `hermes -p <profile> routing-kit ...`.
+The kit ships no route list. The map lives only in your Hermes config, and you or an agent curate it. The plugin registers two skills, loaded as `routing-kit:<name>` (plugin skills are namespaced by the plugin name). `routing-kit:subagent-orchestration` is the delegation policy (routing, task contract, verification), so one install brings both. If you also keep a standalone `subagent-orchestration` skill, the skill list shows both; keep one, since they carry the same policy. `routing-kit:model-map` tells an agent how to curate routes (facts first, tier coverage, plan quota before metered, pinned IDs, description format, opt-in cross-plan fallback) and how to check, apply and probe them. Both editing paths, by hand or by agent, end in the same `check`. It rejects description fields (`tier`, `reasoning`, `billing`) that disagree with the route's settings, any mention of a fallback in a description, fallbacks to the same plan or to a metered model, a missing `fallback_providers` key (which would inherit the global chain), and every hard rule above. Arguments after a subcommand are passed through to the repo script unchanged. The scripts run with the same Python as Hermes but in a **separate process**, so the `core` and `adapters` modules never mix into the Hermes process. For another profile, use `hermes -p <profile> routing-kit ...`.
 
 ## Upgrading from `routing-guard`
 
 The plugin was called `routing-guard` before 0.5.0; the name now matches the `hermes routing-kit` command. Hermes treats the new name as a different plugin, so switch by hand. Never leave both enabled, or the guard hook runs twice.
 
-`hermes plugins remove` also deletes the plugin's `plugins.entries.routing-guard` block, so copy any guard settings you set there first; they go under `plugins.entries.routing-kit.settings` afterwards. The model map in `config.yaml` is not touched.
+An install of the old name stays on 0.4.0, because its source folder no longer exists in the repository. `hermes plugins update routing-guard` and the automatic update then fail with "subdirectory ... does not exist"; that message means it is time to follow these steps.
+
+`hermes plugins remove` also deletes the plugin's `plugins.entries.routing-guard` block, so copy any guard settings you set there first; they go under `plugins.entries.routing-kit.settings` afterwards. The model map in `config.yaml` is not touched. Plugin data survives `remove`, and the new plugin reads `plugin-data/routing-kit`, so copy a hand-written `capabilities.local.json` (if you have one) there from `plugin-data/routing-guard`.
 
 ```powershell
 hermes plugins remove routing-guard
 hermes plugins install bytecakelake/subagent-routing-kit#adapters/hermes/plugin/routing-kit
 hermes plugins enable routing-kit
-hermes routing-kit check          # collects the capability data again under plugin-data/routing-kit
+hermes gateway restart -y         # until then the running gateway still has the old hook
+hermes routing-kit check          # collects capabilities.json again under plugin-data/routing-kit
 ```
 
-The old `plugin-data/routing-guard` folder can be deleted once `check` has passed.
+Delete the old `plugin-data/routing-guard` folder only after `capabilities.local.json` has been copied, because local entries override collected ones and `check` cannot tell whether you still need them.
 
 ## Settings
 

@@ -47,6 +47,13 @@ class ExampleMap(unittest.TestCase):
         self.assertEqual(r["MM-Gemini-Reason"]["channel"], "openrouter")
 
 
+class PluginName(unittest.TestCase):
+    def test_data_folder_name_matches_the_plugin_manifest(self):
+        # model_map locates <config dir>/plugin-data/<name>; the plugin reads the same folder.
+        manifest = (ROOT / "adapters" / "hermes" / "plugin" / "routing-kit" / "plugin.yaml").read_text(encoding="utf-8")
+        self.assertIn(f"name: {mm.PLUGIN_NAME}\n", manifest)
+
+
 class PolicyText(unittest.TestCase):
     def test_policy_lists_exactly_the_checked_model_tiers(self):
         text = (ROOT / "core" / "policy" / "routing-policy.md").read_text(encoding="utf-8")

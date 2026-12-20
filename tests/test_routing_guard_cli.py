@@ -89,6 +89,8 @@ class Registration(unittest.TestCase):
         self.assertIn("name: routing-kit\n", manifest)
         self.assertEqual(PLUGIN.name, "routing-kit")
         self.assertEqual(PLUGIN_MODULE.PLUGIN_NAME, "routing-kit")
+        # cli decides where `check` stores capability data; the guard reads it from the same folder.
+        self.assertEqual(CLI.PLUGIN_NAME, PLUGIN_MODULE.PLUGIN_NAME)
 
     def test_guard_still_loads_on_a_hermes_without_cli_commands(self):
         ctx = Ctx(with_cli=False)

@@ -91,7 +91,7 @@ def register(ctx) -> None:
     # Read-only skills, loaded as `routing-kit:<name>`: map curation and the delegation policy.
     skills = (
         ("model-map", "Use when building or changing the subagent model map. Curate, check, apply."),
-        ("subagent-orchestration", "Use when delegating tasks. Route, brief, verify workers."),
+        ("subagent-orchestration", "Use when delegating tasks with routing-kit. Route, brief, verify."),
     )
     if hasattr(ctx, "register_skill"):
         for name, description in skills:

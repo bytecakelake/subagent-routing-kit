@@ -1,4 +1,4 @@
-"""Tests for the routing-kit decision logic. Hermes is not started; only pure functions are called."""
+"""Tests for the guard decision logic. Hermes is not started; only pure functions are called."""
 import json
 import pathlib
 import sys

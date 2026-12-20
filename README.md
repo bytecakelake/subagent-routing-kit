@@ -25,7 +25,7 @@ When an agent hands work to subagents, it has to choose a model, a reasoning eff
 
 ```powershell
 hermes plugins install bytecakelake/subagent-routing-kit#adapters/hermes/plugin/routing-kit
-hermes plugins enable routing-kit        # answer y to install the Python dependencies
+hermes plugins enable routing-kit          # answer y to install the Python dependencies
 hermes routing-kit doctor                  # check dependencies and bundled scripts
 ```
 

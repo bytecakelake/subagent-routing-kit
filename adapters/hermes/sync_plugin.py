@@ -24,6 +24,15 @@ KIT = PLUGIN / "_kit"
 # brings it along (registered as `routing-kit:subagent-orchestration`).
 SKILL_SRC = ROOT / "adapters" / "hermes" / "skill" / "subagent-orchestration"
 SKILL_DST = PLUGIN / "skills" / "subagent-orchestration"
+
+
+def skill_files():
+    """The skill files to ship: the working tree is listed, so leave out editor and OS leftovers."""
+    return sorted(f for f in SKILL_SRC.rglob("*")
+                  if f.is_file() and "__pycache__" not in f.parts
+                  and not f.name.startswith(".") and not f.name.endswith(("~", ".pyc", ".swp")))
+
+
 # Scripts that `hermes routing-kit ...` runs, and the files they need, kept in _kit/ at their repo-relative paths.
 # The scripts find ROOT from their own location, so _kit acts as the repo root.
 KIT_FILES = (
@@ -41,8 +50,7 @@ MAPPING = (
     (ROOT / "core" / "eligibility" / "rules.py", PLUGIN / "eligibility_rules.py"),
     (ROOT / "core" / "spec" / "model-capabilities.json", PLUGIN / "capabilities.json"),
     *((ROOT / f, KIT / f) for f in KIT_FILES),
-    *((f, SKILL_DST / f.relative_to(SKILL_SRC))
-      for f in sorted(SKILL_SRC.rglob("*")) if f.is_file() and "__pycache__" not in f.parts),
+    *((f, SKILL_DST / f.relative_to(SKILL_SRC)) for f in skill_files()),
 )
 
 
