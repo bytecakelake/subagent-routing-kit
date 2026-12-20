@@ -94,8 +94,13 @@ free}}}`. Cite the source of every value.
 
 ## Keeping it current
 
-- Run `hermes routing-kit latest` periodically. It exits 1 when a pinned model has a newer version or has
-  disappeared. Propose the edit, and once it is applied, probe the new route.
+- `hermes routing-kit update --apply` moves each pinned model to the newest version in its family, checks
+  the result, and writes it; names, efforts and descriptions stay. It never replaces a missing model or
+  writes a map that fails the check; those need curation. A scheduled update runs it on the host:
+  `hermes routing-kit install-schedule` writes `routing-kit-update.py` into `<HERMES_HOME>/scripts`, and a
+  cron job uses it as its `script` and reports the output. Probe changed routes in the next session.
+- `hermes routing-kit latest` only reports (exit 1 when a pinned model has a newer version or has
+  disappeared).
 - A kit update never changes the map. Run `hermes routing-kit check` after an update anyway, because the
   rules may have tightened.
 - Record in the reply what changed and why: routes added, removed, or changed, and the evidence used.

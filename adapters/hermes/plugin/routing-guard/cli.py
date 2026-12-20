@@ -24,6 +24,8 @@ COMMANDS = {
     "check": (ROUTING_KIT, "check", "Check the model map, also after editing the config by hand"),
     "apply": (ROUTING_KIT, "apply", "Check a JSON model map and write it to the config (--file required; --apply to apply for real)"),
     "latest": (ROUTING_KIT, "latest", "Check for newer versions of the map's pinned models"),
+    "update": (ROUTING_KIT, "update",
+               "Move pinned models to the newest version in their family after a check (--apply to write)"),
     "catalog": ("core/catalog/list_models.py", None, "List each channel's models and capabilities (for picking routes)"),
     "validate": ("adapters/hermes/validate_installed.py", None,
                  "Check that the installed Hermes reads the model map as intended (no inference calls)"),
@@ -74,6 +76,49 @@ def child_env(home: str | None, data: Path | None = None) -> dict:
     return env
 
 
+SCHEDULE_SCRIPT = "routing-kit-update.py"
+# Runs on the Hermes host from a cron job's `script` field. The sandboxed cron agent cannot run hermes.exe
+# or write config.yaml, so the update itself happens here and the agent only reports the printed result.
+_SCHEDULE_BODY = '''"""Weekly model map update, written by `hermes routing-kit install-schedule`.
+
+Runs `hermes routing-kit update --apply` on the Hermes host and prints the result for the cron agent.
+Always exits 0 so that the agent can report a failure instead of the run aborting.
+"""
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+exe = shutil.which("hermes") or str(Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "bin" / "hermes.exe")
+try:
+    r = subprocess.run([exe, "routing-kit", "update", "--apply"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=dict(os.environ, PYTHONUTF8="1"), timeout=1800)
+    print(r.stdout.strip())
+    if r.stderr.strip():
+        print("[stderr]", r.stderr.strip()[-3000:])
+    print(f"[exit {r.returncode}]  0 = up to date or applied, 1 = needs a person, other = tool failure")
+except Exception as e:  # noqa: BLE001 - reported to the agent
+    print(f"[failed to run {exe}] {type(e).__name__}: {e}")
+'''
+
+
+def install_schedule() -> int:
+    """Write the host-side cron script into <HERMES_HOME>/scripts (the only place cron accepts scripts)."""
+    home = _hermes_home()
+    if not home:
+        print("Hermes home is unknown; cannot place the script.", file=sys.stderr)
+        return 1
+    target = Path(home) / "scripts" / SCHEDULE_SCRIPT
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_file() and target.read_text(encoding="utf-8") == _SCHEDULE_BODY:
+        print(f"Already up to date: {target}")
+    else:
+        target.write_text(_SCHEDULE_BODY, encoding="utf-8")
+        print(f"Wrote: {target}")
+    print(f"Use it as the `script` of a cron job (script: {SCHEDULE_SCRIPT}); the job's agent reports the output.")
+    return 0
+
+
 def doctor() -> int:
     ok = True
     missing = missing_dependencies()
@@ -105,6 +150,7 @@ def setup(parser: argparse.ArgumentParser) -> None:
         p = sub.add_parser(name, help=help_text, add_help=False, prefix_chars="\0")
         p.add_argument("rest", nargs=argparse.REMAINDER)
     sub.add_parser("doctor", help="Check that the dependencies and script copies are in place")
+    sub.add_parser("install-schedule", help=f"Write the host-side cron script {SCHEDULE_SCRIPT} for weekly model updates")
     parser.set_defaults(routing_kit_parser=parser)
 
 
@@ -115,6 +161,8 @@ def handle(args) -> int:
         return 0
     if command == "doctor":
         return doctor()
+    if command == "install-schedule":
+        return install_schedule()
     missing = missing_dependencies()
     if missing:
         print(f"Required packages are missing: {', '.join(missing)}. See `hermes {NAME} doctor`.",
@@ -134,7 +182,8 @@ def register(ctx) -> None:
                     "          hermes routing-kit check                       (also after editing config.yaml by hand)\n"
                     "          hermes routing-kit catalog --channel chatgpt-plan --plan plus\n"
                     "          hermes routing-kit apply --file map.json --apply\n"
-                    "          hermes routing-kit latest",
+                    "          hermes routing-kit latest\n"
+                    "          hermes routing-kit update --apply              (newest version in each family, after a check)",
         setup_fn=setup,
         handler_fn=handle,
     )

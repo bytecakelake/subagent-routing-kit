@@ -10,6 +10,7 @@ python adapters/hermes/routing_kit.py show --json > map.json  # editable JSON (e
 python adapters/hermes/routing_kit.py check                   # check the map in the current config (refreshes capability data)
 python adapters/hermes/routing_kit.py apply --file map.json   # check only
 python adapters/hermes/routing_kit.py apply --file map.json --apply   # backup -> hermes config set -> read-back
+python adapters/hermes/routing_kit.py update --apply          # move pinned models to the newest version in the family
 python adapters/hermes/routing_kit.py latest                  # whether newer versions of the pinned models exist
 """
 import datetime
@@ -103,6 +104,49 @@ def summary(options, default):
     return "\n".join(lines) + f"\n(* default route, {len(options)} routes)"
 
 
+def write_map(options, default, cfg, profile="", hermes=""):
+    """Back up the config, write the map with `hermes config set`, and read it back. Returns the hermes executable."""
+    exe = writer.hermes_exe(hermes)
+    if not cfg.is_file():
+        raise SystemExit(f"config.yaml not found: {cfg}\n  Set it with --config.")
+    backup = writer.backup_config(cfg)
+    print(f"Backup: {backup}")
+    payload = jsonio.dumps({"options": options, "default": default})
+    for step in (["config", "set", "delegation.backends.model_map", payload],
+                 ["config", "set", "delegation.backend", "model_map"]):
+        code, out = writer.run(exe, profile, step)
+        if code != 0:
+            raise SystemExit(f"Failed: hermes {' '.join(step[:3])} (exit {code})\n{out.strip()[:500]}\n"
+                             f"  Restore from the backup: copy \"{backup}\" \"{cfg}\"")
+    bad = writer.read_back(exe, profile, cfg, options, default)
+    if bad:
+        print("read-back mismatch:", *bad, sep="\n  ")
+        print(f"  To roll back: copy \"{backup}\" \"{cfg}\"")
+        raise typer.Exit(1)
+    print(f"Applied: {len(options)} routes and default route {default} are in the config")
+    return exe
+
+
+def planned_updates(report):
+    """{(channel, current model): newest model} for rows with a newer version in the same family."""
+    return {(r["channel"], r["model"]): r["newer"][0] for r in report if r["status"] == "newer" and r["newer"]}
+
+
+def replace_models(options, updates):
+    """Copy of the options with each (channel, model) in updates swapped, fallback targets included.
+    Names, efforts and descriptions stay: a newer version in the same family keeps the route's role."""
+    def swap(provider, model):
+        return updates.get((mm.PROVIDER_CHANNELS.get(provider), model), model)
+
+    out = []
+    for o in options:
+        o = dict(o, model=swap(o.get("provider"), o.get("model")))
+        o["fallback_providers"] = [dict(f, model=swap(f.get("provider"), f.get("model"))) if isinstance(f, dict) else f
+                                   for f in o.get("fallback_providers") or []]
+        out.append(o)
+    return out
+
+
 class Common(cliutil.Args):
     file: Optional[FilePath] = None
     config: pathlib.Path
@@ -180,24 +224,7 @@ def apply(
     if not f.apply:
         print("Nothing was written. Use --apply to apply for real.")
         return
-    exe = writer.hermes_exe(hermes)
-    if not a.config.is_file():
-        raise SystemExit(f"config.yaml not found: {a.config}\n  Set it with --config.")
-    backup = writer.backup_config(a.config)
-    print(f"Backup: {backup}")
-    payload = jsonio.dumps({"options": options, "default": default})
-    for step in (["config", "set", "delegation.backends.model_map", payload],
-                 ["config", "set", "delegation.backend", "model_map"]):
-        code, out = writer.run(exe, profile, step)
-        if code != 0:
-            raise SystemExit(f"Failed: hermes {' '.join(step[:3])} (exit {code})\n{out.strip()[:500]}\n"
-                             f"  Restore from the backup: copy \"{backup}\" \"{a.config}\"")
-    bad = writer.read_back(exe, profile, a.config, options, default)
-    if bad:
-        print("read-back mismatch:", *bad, sep="\n  ")
-        print(f"  To roll back: copy \"{backup}\" \"{a.config}\"")
-        raise typer.Exit(1)
-    print(f"Applied: {len(options)} routes and default route {default} are in the config")
+    exe = write_map(options, default, a.config, profile, hermes)
     restart_cmd = "hermes gateway " + "restart -y"
     if not f.restart:
         print(f"Next: {restart_cmd} (or restart from the app), then check the route list in a new session")
@@ -223,6 +250,43 @@ def latest(file: FileOpt = None, config: ConfigOpt = None,
     options, _ = _load(a.file, a.config)
     report = check_latest.run(mm.to_routes(options), chatgpt_plan)
     if check_latest.needs_attention(report):
+        raise typer.Exit(1)
+
+
+@app.command(help="Move pinned models to the newest version in the same family, check the result, and with --apply "
+                  "write it. Missing models and failed checks are only reported. Exit code 1 when something needs a person.")
+def update(
+    config: ConfigOpt = None, data_dir: DataOpt = None,
+    chatgpt_plan: Annotated[str, typer.Option(help="ChatGPT plan name (an available_in_plans value in the Codex catalog)")] = "plus",
+    do_apply: Annotated[bool, typer.Option("--apply", help="Back up, then write the updated map with hermes config set")] = False,
+    json_out: Annotated[Optional[pathlib.Path], typer.Option(help="Also save the result as JSON")] = None,
+    profile: Annotated[str, typer.Option("--profile", "-p", help="Target Hermes profile (default: the active profile)")] = "",
+    hermes: Annotated[str, typer.Option(help="Path to the hermes executable")] = "",
+):
+    a = _common(None, config, data_dir)
+    options, default = _load(None, a.config)
+    report = check_latest.run(mm.to_routes(options), chatgpt_plan)
+    updates = planned_updates(report)
+    result = {"updates": [{"channel": c, "from": m, "to": n,
+                           "routes": next(r["routes"] for r in report if (r["channel"], r["model"]) == (c, m))}
+                          for (c, m), n in updates.items()],
+              "missing": [r for r in report if r["status"] == "missing"], "problems": [], "applied": False}
+    if updates:
+        new_options = replace_models(options, updates)
+        result["problems"] = verify(new_options, default, a.data_dir, offline=False)
+        print()
+        for u in result["updates"]:
+            print(f"Update: {u['channel']}:{u['from']} -> {u['to']} ({', '.join(u['routes'])})")
+        if result["problems"]:
+            print("Not applied. The updated map fails the check:", *result["problems"], sep="\n  ")
+        elif do_apply:
+            write_map(new_options, default, a.config, profile, hermes)
+            result["applied"] = True
+        else:
+            print("Check passed. Nothing was written. Use --apply to apply.")
+    if json_out:
+        json_out.write_text(jsonio.dumps(result, indent=True) + "\n", encoding="utf-8")
+    if result["missing"] or result["problems"]:
         raise typer.Exit(1)
 
 
