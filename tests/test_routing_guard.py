@@ -1,11 +1,11 @@
-"""Tests for the routing-guard decision logic. Hermes is not started; only pure functions are called."""
+"""Tests for the guard decision logic. Hermes is not started; only pure functions are called."""
 import json
 import pathlib
 import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PLUGIN = ROOT / "adapters" / "hermes" / "plugin" / "routing-guard"
+PLUGIN = ROOT / "adapters" / "hermes" / "plugin" / "routing-kit"
 sys.path.insert(0, str(PLUGIN))
 
 import guard  # noqa: E402

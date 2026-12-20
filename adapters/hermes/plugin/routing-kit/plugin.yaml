@@ -1,7 +1,7 @@
-name: routing-guard
-label: Routing Guard
+name: routing-kit
+label: Routing Kit
 kind: standalone
-version: 0.4.0
+version: 0.5.0
 manifest_version: 2
 author: BCL
 license: Apache-2.0
@@ -14,7 +14,8 @@ description: >
   The verdict is code, not a model recommendation. Also adds the
   `hermes routing-kit` command (show, check and apply the model map, list
   candidate models, check for newer models, validate the installed Hermes)
-  and the model-map skill, which tells an agent how to curate the map.
+  and two skills: model-map, which tells an agent how to curate the map,
+  and subagent-orchestration, the delegation policy.
   Needs a Hermes core with the pre_tool_call hook and the
   advanced-delegation model_map backend.
 requires_hermes: ">=0.22.5"

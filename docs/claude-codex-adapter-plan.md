@@ -47,7 +47,7 @@ back to the session level, so it is not blocked (an adapter-specific exemption; 
 The environment variable `CLAUDE_CODE_EFFORT_LEVEL` and the session `/effort` are not visible to the hook, so the
 effective effort is not guaranteed. Neither CLI has a service tier or free-fallback axis, so `service_tier` is
 pinned to `"normal"` on all native paths, which makes those rules harmless. Length-based rules are skipped because
-`tool_input` has no input length (the same limitation as the Hermes routing-guard).
+`tool_input` has no input length (the same limitation as the Hermes routing-kit guard).
 
 **Observability (corrected)**: Built-in agents (`Explore`/`Plan`/`general-purpose`, etc.), managed agents,
 `--agents`, and plugin agents cannot be located as files by the hook. Therefore, "unregistered → block" is not
@@ -82,7 +82,7 @@ openai.com/index/gpt-5-1-codex-max — accessed 2026-11-16):
 
 Scope is limited to one model (the exact context/effort combinations of other Codex models were not confirmed in this
 research). A model not in the list is intentionally rejected as `unknown_model`. To use a new model, the snapshot must
-be updated first (the same operational cost as updating `capabilities_path` in the Hermes routing-guard).
+be updated first (the same operational cost as updating `capabilities_path` in the Hermes routing-kit plugin).
 
 ## Design
 

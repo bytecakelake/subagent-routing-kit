@@ -1,4 +1,4 @@
-"""Tests the routing-guard plugin's Hermes wiring (register -> pre_tool_call hook).
+"""Tests the routing-kit plugin's Hermes wiring (register -> pre_tool_call hook).
 
 Hermes is not started; only the hook's arguments and the config loader are mimicked to check the wiring.
 """
@@ -10,7 +10,7 @@ import types
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PLUGIN = ROOT / "adapters" / "hermes" / "plugin" / "routing-guard"
+PLUGIN = ROOT / "adapters" / "hermes" / "plugin" / "routing-kit"
 PROPOSAL = json.loads((ROOT / "tests" / "fixtures" / "model-map.json").read_text(encoding="utf-8"))
 
 

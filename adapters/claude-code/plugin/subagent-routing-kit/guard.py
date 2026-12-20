@@ -1,6 +1,6 @@
 """Check a Claude Code `Agent`/`Task` call against core/eligibility hard rules.
 
-Mirrors adapters/hermes/plugin/routing-guard/guard.py, but Claude Code has no
+Mirrors adapters/hermes/plugin/routing-kit/guard.py, but Claude Code has no
 central route registry to read: declared routes are discovered by scanning the
 project's and user's `.claude/agents/**/*.md` files at call time. Agents that are
 not files (built-in, managed, `--agents`, plugin) cannot be seen, so "not
