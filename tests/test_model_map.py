@@ -220,5 +220,64 @@ class Cli(unittest.TestCase):
         self.assertEqual(rk.carry_secrets(exported, current)[0]["api_key"], "sk-secret")
 
 
+class Update(unittest.TestCase):
+    """update: newest version in the family, checked, and written only with --apply."""
+
+    REPORT = [{"routes": ["F-Astra-Deep"], "channel": "chatgpt-plan", "model": "gpt-6.2-astra",
+               "status": "newer", "newer": ["gpt-6.3-astra"]},
+              {"routes": ["F-Sol-Standard"], "channel": "chatgpt-plan", "model": "gpt-6.2-sol",
+               "status": "latest", "newer": []}]
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = pathlib.Path(self._tmp.name)
+        opts = options()
+        by_name(opts, "F-Sonnet-Code")["fallback_providers"] = [{"provider": "openai-codex", "model": "gpt-6.2-astra"}]
+        by_name(opts, "F-Sonnet-Code")["reasoning_effort"] = "medium"
+        self.opts = opts
+        self.cfg = self.dir / "config.yaml"
+        self.cfg.write_text(json.dumps({"delegation": {"backend": "model_map", "backends": {"model_map": {
+            "options": opts, "default": MAP["default"]}}}}), encoding="utf-8")
+
+    def test_planned_updates_take_the_newest_version_only_for_newer_rows(self):
+        self.assertEqual(rk.planned_updates(self.REPORT), {("chatgpt-plan", "gpt-6.2-astra"): "gpt-6.3-astra"})
+
+    def test_replace_swaps_routes_and_fallback_targets_on_the_same_channel(self):
+        new = rk.replace_models(self.opts, {("chatgpt-plan", "gpt-6.2-astra"): "gpt-6.3-astra"})
+        self.assertEqual(by_name(new, "F-Astra-Deep")["model"], "gpt-6.3-astra")
+        self.assertEqual(by_name(new, "F-Sonnet-Code")["fallback_providers"][0]["model"], "gpt-6.3-astra")
+        self.assertEqual(by_name(self.opts, "F-Astra-Deep")["model"], "gpt-6.2-astra")  # input untouched
+        same_id_elsewhere = rk.replace_models(self.opts, {("openrouter", "gpt-6.2-astra"): "x"})
+        self.assertEqual(by_name(same_id_elsewhere, "F-Astra-Deep")["model"], "gpt-6.2-astra")
+
+    def invoke(self, *args, problems=()):
+        with mock.patch.object(rk.check_latest, "run", return_value=self.REPORT), \
+                mock.patch.object(rk, "verify", return_value=list(problems)) as verify, \
+                mock.patch.object(rk, "write_map") as write:
+            r = CliRunner().invoke(rk.app, ["update", "--config", str(self.cfg), "--data-dir", str(self.dir / "d"),
+                                            "--json-out", str(self.dir / "r.json"), *args])
+        return r, verify, write, json.loads((self.dir / "r.json").read_text(encoding="utf-8"))
+
+    def test_without_apply_it_checks_and_writes_nothing(self):
+        r, verify, write, result = self.invoke()
+        self.assertEqual(r.exit_code, 0, r.output)
+        self.assertEqual(by_name(verify.call_args.args[0], "F-Astra-Deep")["model"], "gpt-6.3-astra")
+        write.assert_not_called()
+        self.assertEqual((result["updates"][0]["to"], result["applied"]), ("gpt-6.3-astra", False))
+
+    def test_apply_writes_the_updated_map(self):
+        r, _, write, result = self.invoke("--apply")
+        self.assertEqual(r.exit_code, 0, r.output)
+        self.assertEqual(by_name(write.call_args.args[0], "F-Astra-Deep")["model"], "gpt-6.3-astra")
+        self.assertTrue(result["applied"])
+
+    def test_a_failed_check_blocks_the_write_and_exits_1(self):
+        r, _, write, result = self.invoke("--apply", problems=["gpt-6.3-astra: not in the channel's model list"])
+        self.assertEqual(r.exit_code, 1)
+        write.assert_not_called()
+        self.assertFalse(result["applied"])
+
+
 if __name__ == "__main__":
     unittest.main()

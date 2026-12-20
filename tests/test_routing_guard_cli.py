@@ -128,6 +128,21 @@ class Dispatch(unittest.TestCase):
         env = CLI.child_env("/h", pathlib.Path("/d"))
         self.assertEqual((env["HERMES_HOME"], env["PYTHONUTF8"], env["ROUTING_KIT_DATA"]), ("/h", "1", str(pathlib.Path("/d"))))
 
+    def test_install_schedule_writes_the_host_script_once(self):
+        import contextlib
+        import io
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(CLI, "_hermes_home", return_value=d), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(CLI.install_schedule(), 0)
+            script = pathlib.Path(d) / "scripts" / CLI.SCHEDULE_SCRIPT
+            body = script.read_text(encoding="utf-8")
+            self.assertIn('"routing-kit", "update", "--apply"', body)
+            compile(body, str(script), "exec")  # the written script is valid Python
+            self.assertEqual(CLI.install_schedule(), 0)  # idempotent
+            self.assertEqual(script.read_text(encoding="utf-8"), body)
+
     def test_missing_dependencies_stop_before_running(self):
         a = hermes_parser().parse_args(["routing-kit", "apply"])
         with mock.patch.object(CLI, "missing_dependencies", return_value=["orjson"]), \
