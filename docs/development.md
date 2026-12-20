@@ -15,7 +15,7 @@ core/                         agent-neutral (dependent terms prohibited, checked
   jsonio.py                   JSON read/write wrapper (orjson). Differences from the standard json module are managed in one place
   cliutil.py                  shared CLI code: typer app creation, pydantic argument validation (errors exit with code 2)
 adapters/
-  hermes/                     Hermes skill, model_map read/check/apply (routing_kit.py), routing-guard plugin, sync
+  hermes/                     Hermes skill, model_map read/check/apply (routing_kit.py), routing-kit plugin, sync
   claude-code/                Claude Code plugin (Agent/Task PreToolUse hook + policy skill), native model capability snapshot
   codex/                      Codex plugin (local marketplace, spawn_agent PreToolUse hook), capability snapshot collection, sync
 bench/                        library candidate measurement harness
@@ -66,14 +66,14 @@ python adapters/hermes/routing_kit.py apply --file map.json --apply
 python adapters/hermes/routing_kit.py latest
 python adapters/hermes/validate_installed.py --hermes-home <HERMES_HOME path>
 
-# Sync the Hermes skill copy and the routing-guard plugin's checker, capability, and _kit copies with core / check consistency only
+# Sync the Hermes skill copy and the routing-kit plugin's checker, capability, _kit and bundled orchestration skill copies with their sources / check consistency only
 python adapters/hermes/sync_skill.py
 python adapters/hermes/sync_skill.py --check
 python adapters/hermes/sync_plugin.py
 python adapters/hermes/sync_plugin.py --check
 ```
 
-`routing_kit.py apply` checks the map file, backs up `config.yaml`, runs `hermes config set` twice (route list and default backend), and rereads the configuration to confirm (the writer lives in `apply_model_map.py`). Nothing changes without `--apply`. `routing_kit.py` finds `config.yaml` through `--config`, `HERMES_HOME`, `%LOCALAPPDATA%\hermes`, then `~/.hermes`, and keeps collected capabilities in `--data-dir` (default `<config folder>/plugin-data/routing-guard`). Settings are per profile, so attach `-p <profile>` for other profiles. Backup location and rollback are described in `adapters/hermes/plugin/routing-guard/README.md`.
+`routing_kit.py apply` checks the map file, backs up `config.yaml`, runs `hermes config set` twice (route list and default backend), and rereads the configuration to confirm (the writer lives in `apply_model_map.py`). Nothing changes without `--apply`. `routing_kit.py` finds `config.yaml` through `--config`, `HERMES_HOME`, `%LOCALAPPDATA%\hermes`, then `~/.hermes`, and keeps collected capabilities in `--data-dir` (default `<config folder>/plugin-data/routing-kit`). Settings are per profile, so attach `-p <profile>` for other profiles. Backup location and rollback are described in `adapters/hermes/plugin/routing-kit/README.md`.
 
 ## Checks
 

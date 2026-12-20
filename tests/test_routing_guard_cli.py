@@ -1,4 +1,4 @@
-"""Tests the wiring of the routing-guard plugin's `hermes routing-kit` command.
+"""Tests the wiring of the routing-kit plugin's `hermes routing-kit` command.
 
 Hermes is not started; the test mimics exactly how Hermes attaches plugin commands (in hermes_cli/main.py,
 _attach_plugin_cli_command: add_parser -> setup_fn -> set_defaults(func=handler)).
@@ -13,7 +13,7 @@ import unittest
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PLUGIN = ROOT / "adapters" / "hermes" / "plugin" / "routing-guard"
+PLUGIN = ROOT / "adapters" / "hermes" / "plugin" / "routing-kit"
 
 
 def load_plugin():
@@ -61,15 +61,34 @@ class Registration(unittest.TestCase):
         self.assertIn("pre_tool_call", ctx.hooks)
         self.assertEqual(list(ctx.cli), ["routing-kit"])
 
-    def test_bundles_the_model_map_skill(self):
+    def _registered_skills(self):
         ctx = Ctx()
         ctx.skills = {}
         ctx.register_skill = lambda name, path, description="": ctx.skills.__setitem__(name, (path, description))
         PLUGIN_MODULE.register(ctx)
-        path, description = ctx.skills["model-map"]
-        self.assertTrue(pathlib.Path(path).is_file())
-        self.assertTrue(description.startswith("Use when"))
-        self.assertLessEqual(len(description), 90)
+        return ctx.skills
+
+    def test_bundles_the_model_map_and_orchestration_skills(self):
+        skills = self._registered_skills()
+        self.assertEqual(sorted(skills), ["model-map", "subagent-orchestration"])
+        for path, description in skills.values():
+            self.assertTrue(pathlib.Path(path).is_file())
+            self.assertTrue(description.startswith("Use when"))
+            self.assertLessEqual(len(description), 90)
+
+    def test_bundled_orchestration_skill_ships_its_references(self):
+        path, _ = self._registered_skills()["subagent-orchestration"]
+        folder = pathlib.Path(path).parent
+        for rel in ("references/orchestration-policy.md", "references/routing-policy.md",
+                    "templates/task-contract.md", "templates/output-contract.schema.json"):
+            self.assertTrue((folder / rel).is_file(), rel)
+
+    def test_plugin_identity_is_one_name(self):
+        # Folder, manifest name and PLUGIN_NAME must agree, or settings and data land under different names.
+        manifest = (PLUGIN / "plugin.yaml").read_text(encoding="utf-8")
+        self.assertIn("name: routing-kit\n", manifest)
+        self.assertEqual(PLUGIN.name, "routing-kit")
+        self.assertEqual(PLUGIN_MODULE.PLUGIN_NAME, "routing-kit")
 
     def test_guard_still_loads_on_a_hermes_without_cli_commands(self):
         ctx = Ctx(with_cli=False)

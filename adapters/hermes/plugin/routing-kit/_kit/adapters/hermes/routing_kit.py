@@ -160,7 +160,7 @@ def _common(file, config, data_dir):
 
 FileOpt = Annotated[Optional[pathlib.Path], typer.Option(help="Use this JSON ({options, default}) instead of the config")]
 ConfigOpt = Annotated[Optional[str], typer.Option(help="Path to config.yaml (default: the config in HERMES_HOME)")]
-DataOpt = Annotated[Optional[str], typer.Option(help="Capability data folder (default: <config dir>/plugin-data/routing-guard)")]
+DataOpt = Annotated[Optional[str], typer.Option(help="Capability data folder (default: <config dir>/plugin-data/routing-kit)")]
 OfflineOpt = Annotated[bool, typer.Option("--offline", help="Check with the capability data on hand, without refreshing from the sources")]
 
 

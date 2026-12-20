@@ -16,7 +16,7 @@ from pathlib import Path
 NAME = "routing-kit"
 KIT = Path(__file__).resolve().parent / "_kit"
 REQUIRED = ("orjson", "httpx", "pydantic", "typer")
-PLUGIN_NAME = "routing-guard"
+PLUGIN_NAME = "routing-kit"
 ROUTING_KIT = "adapters/hermes/routing_kit.py"
 # subcommand -> (script, subcommand to pass to the script or None, help)
 COMMANDS = {
@@ -125,7 +125,7 @@ def doctor() -> int:
     if missing:
         ok = False
         print(f"Missing dependencies: {', '.join(missing)}")
-        print("  Run `hermes plugins enable routing-guard` again and agree to prepare the dependencies.")
+        print("  Run `hermes plugins enable routing-kit` again and agree to prepare the dependencies.")
     else:
         print(f"Dependencies: {', '.join(REQUIRED)} all present")
     absent = sorted({rel for rel, _, _ in COMMANDS.values() if not (KIT / rel).is_file()})

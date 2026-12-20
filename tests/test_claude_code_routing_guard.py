@@ -1,4 +1,4 @@
-"""Unit tests for the Claude Code routing-guard adapter (pure logic + hook entrypoint).
+"""Unit tests for the Claude Code routing-kit adapter (pure logic + hook entrypoint).
 
 Run with plain python3 (no deps) — this mirrors the plugin's own runtime, which has none
 of this repo's dependencies installed:

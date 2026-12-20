@@ -115,7 +115,7 @@ def guard_call(args: Mapping, config: Mapping, caps: Mapping, *, strict: bool = 
         if not reasons:
             continue
         if not strict and set(reasons) == {rules.UNKNOWN_MODEL}:
-            logger.warning("routing-guard: route %s model %s has no capability data; letting it through", chosen, model)
+            logger.warning("routing-kit: route %s model %s has no capability data; letting it through", chosen, model)
             continue
         alternatives = [n for n in decision.eligible if n != chosen]
         if fallback_default in alternatives:  # list the default route first
@@ -130,5 +130,5 @@ def guard_call(args: Mapping, config: Mapping, caps: Mapping, *, strict: bool = 
         blocks.append("\n".join(lines))
     if not blocks:
         return None
-    return ("delegate_task blocked by routing hard rules (routing-guard)\n- " + "\n- ".join(blocks)
+    return ("delegate_task blocked by routing hard rules (routing-kit)\n- " + "\n- ".join(blocks)
             + "\nChange the route or do the work directly as the parent. Model recommendations cannot override this verdict.")

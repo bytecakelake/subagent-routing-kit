@@ -3,7 +3,7 @@ name: model-map
 description: Use when building or changing the subagent model map. Curate, check, apply.
 ---
 
-# Subagent model map (routing-guard)
+# Subagent model map (routing-kit)
 
 The model map is the list of subagent routes in Hermes' `delegation.backends.model_map`. The kit ships
 **no route list**: you curate the routes from what the user asks for and what their subscriptions offer.

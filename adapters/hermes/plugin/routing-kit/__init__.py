@@ -1,4 +1,4 @@
-"""routing-guard: checks route eligibility against the hard rules before delegate_task runs.
+"""routing-kit: checks route eligibility against the hard rules before delegate_task runs.
 
 The `pre_tool_call` hook intercepts delegate_task calls, checks that the selected route passes the core/eligibility
 rules, and blocks a violating call with ``{"action": "block", "message": ...}``.
@@ -8,7 +8,7 @@ Model capability data is layered from three files (later wins): the capabilities
 capabilities.json in the plugin data folder (collected by `hermes routing-kit check` for the current map's models), and
 capabilities.local.json in the same folder (hand-written entries for providers the kit cannot collect).
 
-Settings go under ``plugins.entries.routing-guard.settings``.
+Settings go under ``plugins.entries.routing-kit.settings``.
   strict_unknown_model: true   # also block models without capability data (default). false: log a warning and let it through
   capabilities_path: ""        # if set, use this file as the base instead of the bundled one
 """
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 _DIR = Path(__file__).resolve().parent
 _CAPS = {"key": None, "data": {}}
-PLUGIN_NAME = "routing-guard"
+PLUGIN_NAME = "routing-kit"
 
 
 def _load_caps(paths):
@@ -74,22 +74,27 @@ def register(ctx) -> None:
             message = guard_call(args or {}, config, _caps(), strict=strict)
         except Exception:
             # A guard bug that blocks every delegation is the greater risk, so let the call through and log loudly.
-            logger.warning("routing-guard: check failed; letting this call through", exc_info=True)
+            logger.warning("routing-kit: check failed; letting this call through", exc_info=True)
             return None
         if message:
-            logger.warning("routing-guard: delegate_task blocked\n%s", message)
+            logger.warning("routing-kit: delegate_task blocked\n%s", message)
             return {"action": "block", "message": message}
         return None
 
     ctx.register_hook("pre_tool_call", _pre_tool_call)
-    logger.info("routing-guard active (strict_unknown_model=%s, capabilities=%s)", strict, caps_paths)
+    logger.info("routing-kit active (strict_unknown_model=%s, capabilities=%s)", strict, caps_paths)
     # The `hermes routing-kit ...` command. The guard must keep working on a Hermes without this feature.
     if hasattr(ctx, "register_cli_command"):
         from .cli import register as register_cli
 
         register_cli(ctx)
-    # The model map curation skill. Read-only; load it as `routing-guard:model-map`.
-    skill = _DIR / "skills" / "model-map" / "SKILL.md"
-    if hasattr(ctx, "register_skill") and skill.is_file():
-        ctx.register_skill("model-map", skill,
-                           description="Use when building or changing the subagent model map. Curate, check, apply.")
+    # Read-only skills, loaded as `routing-kit:<name>`: map curation and the delegation policy.
+    skills = (
+        ("model-map", "Use when building or changing the subagent model map. Curate, check, apply."),
+        ("subagent-orchestration", "Use when delegating tasks. Route, brief, verify workers."),
+    )
+    if hasattr(ctx, "register_skill"):
+        for name, description in skills:
+            skill = _DIR / "skills" / name / "SKILL.md"
+            if skill.is_file():
+                ctx.register_skill(name, skill, description=description)

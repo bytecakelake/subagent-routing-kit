@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy core's judge and capability data into the routing-guard plugin folder.
+"""Copy core's judge, capability data and the orchestration skill into the routing-kit plugin folder.
 
 The plugin is installed as a copy and cannot read core/ outside the repo. This script makes the copies;
 --check exits non-zero if a copy differs from its source (without touching files).
@@ -18,8 +18,12 @@ sys.path.insert(0, str(ROOT))  # lets core be imported when run directly as a sc
 
 from core import cliutil  # noqa: E402
 
-PLUGIN = ROOT / "adapters" / "hermes" / "plugin" / "routing-guard"
+PLUGIN = ROOT / "adapters" / "hermes" / "plugin" / "routing-kit"
 KIT = PLUGIN / "_kit"
+# The orchestration skill is authored once, in adapters/hermes/skill; the plugin ships a copy so that one install
+# brings it along (registered as `routing-kit:subagent-orchestration`).
+SKILL_SRC = ROOT / "adapters" / "hermes" / "skill" / "subagent-orchestration"
+SKILL_DST = PLUGIN / "skills" / "subagent-orchestration"
 # Scripts that `hermes routing-kit ...` runs, and the files they need, kept in _kit/ at their repo-relative paths.
 # The scripts find ROOT from their own location, so _kit acts as the repo root.
 KIT_FILES = (
@@ -37,6 +41,8 @@ MAPPING = (
     (ROOT / "core" / "eligibility" / "rules.py", PLUGIN / "eligibility_rules.py"),
     (ROOT / "core" / "spec" / "model-capabilities.json", PLUGIN / "capabilities.json"),
     *((ROOT / f, KIT / f) for f in KIT_FILES),
+    *((f, SKILL_DST / f.relative_to(SKILL_SRC))
+      for f in sorted(SKILL_SRC.rglob("*")) if f.is_file() and "__pycache__" not in f.parts),
 )
 
 
@@ -57,13 +63,14 @@ def main(
         if not check:
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(want)
-    # A file removed from the sources but left in _kit would make installs run stale code, so delete it.
+    # A file removed from the sources but left in a mirrored folder would make installs ship stale files, so delete it.
     expected = {dst for _, dst in MAPPING}
-    for stray in sorted(p for p in KIT.rglob("*") if p.is_file() and "__pycache__" not in p.parts
-                        and p not in expected) if KIT.exists() else []:
-        drift.append(stray.relative_to(ROOT).as_posix() + " (stray)")
-        if not check:
-            stray.unlink()
+    for mirror in (KIT, SKILL_DST):
+        for stray in sorted(p for p in mirror.rglob("*") if p.is_file() and "__pycache__" not in p.parts
+                            and p not in expected) if mirror.exists() else []:
+            drift.append(stray.relative_to(ROOT).as_posix() + " (stray)")
+            if not check:
+                stray.unlink()
     if check:
         if drift:
             print("DRIFT:", *drift, sep="\n  ")

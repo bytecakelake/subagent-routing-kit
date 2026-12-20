@@ -189,7 +189,8 @@ class SyncCli(TempDirCase):
     def sandbox(self, mod):
         src, dst = self.write("src.txt", "new"), self.tmp / "out" / "dst.txt"
         if mod is sync_plugin:
-            return mock.patch.multiple(mod, ROOT=self.tmp, MAPPING=((src, dst),), KIT=self.tmp / "kit"), src, dst
+            return mock.patch.multiple(mod, ROOT=self.tmp, MAPPING=((src, dst),), KIT=self.tmp / "kit",
+                                       SKILL_DST=self.tmp / "skill"), src, dst
         return mock.patch.multiple(mod, ROOT=self.tmp, MAPPING={src: dst}), src, dst
 
     def test_check_detects_drift_without_writing_then_sync_fixes_it(self):
@@ -218,7 +219,8 @@ class SyncCli(TempDirCase):
         (self.tmp / "kit").mkdir()
         src, dst = self.write("src.txt", "new"), self.write("kit/dst.txt", "new")
         stray = self.write("kit/old.py", "x")
-        with mock.patch.multiple(sync_plugin, ROOT=self.tmp, KIT=self.tmp / "kit", MAPPING=((src, dst),)):
+        with mock.patch.multiple(sync_plugin, ROOT=self.tmp, KIT=self.tmp / "kit", MAPPING=((src, dst),),
+                                 SKILL_DST=self.tmp / "skill"):
             r = run(sync_plugin.app, "--check")
             self.assertEqual(r.exit_code, 1)
             self.assertIn("kit/old.py (stray)", r.output)
@@ -226,6 +228,28 @@ class SyncCli(TempDirCase):
             self.assertEqual(run(sync_plugin.app).exit_code, 0)
             self.assertFalse(stray.exists())
             self.assertEqual(run(sync_plugin.app, "--check").exit_code, 0)
+
+    def test_stray_file_in_the_bundled_skill_is_reported_then_removed(self):
+        (self.tmp / "skill" / "references").mkdir(parents=True)
+        src, dst = self.write("src.txt", "new"), self.write("skill/SKILL.md", "new")
+        stray = self.write("skill/references/old.md", "x")
+        with mock.patch.multiple(sync_plugin, ROOT=self.tmp, KIT=self.tmp / "kit", MAPPING=((src, dst),),
+                                 SKILL_DST=self.tmp / "skill"):
+            r = run(sync_plugin.app, "--check")
+            self.assertEqual(r.exit_code, 1)
+            self.assertIn("skill/references/old.md (stray)", r.output)
+            self.assertTrue(stray.exists())
+            self.assertEqual(run(sync_plugin.app).exit_code, 0)
+            self.assertFalse(stray.exists())
+            self.assertTrue(dst.exists())
+
+    def test_the_orchestration_skill_copy_covers_every_source_file(self):
+        copied = {dst.relative_to(sync_plugin.SKILL_DST).as_posix()
+                  for _, dst in sync_plugin.MAPPING if sync_plugin.SKILL_DST in dst.parents}
+        source = {f.relative_to(sync_plugin.SKILL_SRC).as_posix()
+                  for f in sync_plugin.SKILL_SRC.rglob("*") if f.is_file()}
+        self.assertEqual(copied, source)
+        self.assertIn("SKILL.md", copied)
 
 
 class ValidateInstalledCli(TempDirCase):

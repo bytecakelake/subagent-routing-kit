@@ -1,4 +1,4 @@
-# routing-guard (Hermes plugin)
+# routing-kit (Hermes plugin)
 
 Checks the selected `model_map` route against hard rules **before** `delegate_task` runs, and blocks the call on a violation. The verdict uses the `core/eligibility` rules as they are, so neither a model recommendation nor an improvised parent decision can bypass it.
 
@@ -20,12 +20,12 @@ The block message includes the violation codes and **alternative routes** (defau
 ## Install
 
 ```powershell
-hermes plugins install bytecakelake/subagent-routing-kit#adapters/hermes/plugin/routing-guard
-hermes plugins enable routing-guard
+hermes plugins install bytecakelake/subagent-routing-kit#adapters/hermes/plugin/routing-kit
+hermes plugins enable routing-kit
 hermes gateway restart -y
 ```
 
-During installation Hermes asks whether to prepare the Python dependencies (`orjson`, `httpx`, `pydantic`, `typer`). They are for the scripts behind the `hermes routing-kit` command; the guard (hook) itself uses the standard library only. The guard works even if you decline, and running `hermes plugins enable routing-guard` again asks again. After the restart, `routing-guard active` in the log means the plugin is loaded. Update with `hermes plugins update routing-guard`.
+During installation Hermes asks whether to prepare the Python dependencies (`orjson`, `httpx`, `pydantic`, `typer`). They are for the scripts behind the `hermes routing-kit` command; the guard (hook) itself uses the standard library only. The guard works even if you decline, and running `hermes plugins enable routing-kit` again asks again. After the restart, `routing-kit active` in the log means the plugin is loaded. Update with `hermes plugins update routing-kit`.
 
 ## `hermes routing-kit` commands
 
@@ -41,11 +41,26 @@ During installation Hermes asks whether to prepare the Python dependencies (`orj
 | `hermes routing-kit install-schedule` | Writes `routing-kit-update.py` into `<HERMES_HOME>/scripts` so a cron job can run `update --apply` on the host on a schedule |
 | `hermes routing-kit validate` | Checks that the installed Hermes reads the map as intended (current config by default, or `--file`) |
 
-The kit ships no route list. The map lives only in your Hermes config, and you or an agent curate it. The plugin registers the skill `routing-guard:model-map`, which tells an agent how to curate routes (facts first, tier coverage, plan quota before metered, pinned IDs, description format, opt-in cross-plan fallback) and how to check, apply and probe them. Both editing paths, by hand or by agent, end in the same `check`. It rejects description fields (`tier`, `reasoning`, `billing`) that disagree with the route's settings, any mention of a fallback in a description, fallbacks to the same plan or to a metered model, a missing `fallback_providers` key (which would inherit the global chain), and every hard rule above. Arguments after a subcommand are passed through to the repo script unchanged. The scripts run with the same Python as Hermes but in a **separate process**, so the `core` and `adapters` modules never mix into the Hermes process. For another profile, use `hermes -p <profile> routing-kit ...`.
+The kit ships no route list. The map lives only in your Hermes config, and you or an agent curate it. The plugin registers two skills, loaded as `routing-kit:<name>` (plugin skills do not appear in the plain skill list). `routing-kit:subagent-orchestration` is the delegation policy (routing, task contract, verification), so one install brings both. `routing-kit:model-map` tells an agent how to curate routes (facts first, tier coverage, plan quota before metered, pinned IDs, description format, opt-in cross-plan fallback) and how to check, apply and probe them. Both editing paths, by hand or by agent, end in the same `check`. It rejects description fields (`tier`, `reasoning`, `billing`) that disagree with the route's settings, any mention of a fallback in a description, fallbacks to the same plan or to a metered model, a missing `fallback_providers` key (which would inherit the global chain), and every hard rule above. Arguments after a subcommand are passed through to the repo script unchanged. The scripts run with the same Python as Hermes but in a **separate process**, so the `core` and `adapters` modules never mix into the Hermes process. For another profile, use `hermes -p <profile> routing-kit ...`.
+
+## Upgrading from `routing-guard`
+
+The plugin was called `routing-guard` before 0.5.0; the name now matches the `hermes routing-kit` command. Hermes treats the new name as a different plugin, so switch by hand. Never leave both enabled, or the guard hook runs twice.
+
+`hermes plugins remove` also deletes the plugin's `plugins.entries.routing-guard` block, so copy any guard settings you set there first; they go under `plugins.entries.routing-kit.settings` afterwards. The model map in `config.yaml` is not touched.
+
+```powershell
+hermes plugins remove routing-guard
+hermes plugins install bytecakelake/subagent-routing-kit#adapters/hermes/plugin/routing-kit
+hermes plugins enable routing-kit
+hermes routing-kit check          # collects the capability data again under plugin-data/routing-kit
+```
+
+The old `plugin-data/routing-guard` folder can be deleted once `check` has passed.
 
 ## Settings
 
-Put them under `plugins.entries.routing-guard.settings`.
+Put them under `plugins.entries.routing-kit.settings`.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -66,5 +81,5 @@ Backups go in the same folder as Hermes' own config backups. If the content matc
 
 - Information not in the `delegate_task` arguments (input token count, whether approval is needed, risk, write scope) cannot be used in the verdict. The long-context surcharge and approval rules are therefore not enforced at runtime.
 - Capability data is a snapshot. After adding a model to the map, run `hermes routing-kit check` to collect its capabilities. Until then, with `strict_unknown_model: true`, that route is blocked.
-- If the guard itself raises an exception, it **lets the call through and logs a warning**, because a bug that blocks every delegation is the greater risk. Look for `routing-guard: check failed` in the log.
+- If the guard itself raises an exception, it **lets the call through and logs a warning**, because a bug that blocks every delegation is the greater risk. Look for `routing-kit: check failed` in the log.
 - This plugin only acts on the `model_map` backend. It does nothing for the `default` or `profile_routes` backends.

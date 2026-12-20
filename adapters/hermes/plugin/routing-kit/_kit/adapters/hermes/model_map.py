@@ -35,7 +35,7 @@ KEYS = frozenset({"name", "description", "provider", "model", "base_url", "api_k
 BUNDLED_CAPS = ROOT / "core" / "spec" / "model-capabilities.json"
 COLLECTED = "capabilities.json"
 LOCAL = "capabilities.local.json"
-PLUGIN_NAME = "routing-guard"
+PLUGIN_NAME = "routing-kit"
 
 
 def config_path(explicit=None):

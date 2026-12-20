@@ -17,19 +17,19 @@ When an agent hands work to subagents, it has to choose a model, a reasoning eff
 
 | Agent | Status | What you get |
 |---|---|---|
-| [Hermes](https://hermes-agent.nousresearch.com) | Usable | `routing-guard` plugin: pre-call guard, `hermes routing-kit` CLI, map curation skill |
+| [Hermes](https://hermes-agent.nousresearch.com) | Usable | `routing-kit` plugin: pre-call guard, `hermes routing-kit` CLI, map curation and orchestration skills |
 | Claude Code | Experimental | Plugin with an `Agent`/`Task` PreToolUse hook and a policy skill. See [`adapters/claude-code/`](adapters/claude-code/README.md) |
 | Codex | Experimental | Plugin with a `spawn_agent` PreToolUse hook and a policy skill; hook firing not yet verified in a live session. See [`adapters/codex/`](adapters/codex/README.md) |
 
 ## Quick start (Hermes)
 
 ```powershell
-hermes plugins install bytecakelake/subagent-routing-kit#adapters/hermes/plugin/routing-guard
-hermes plugins enable routing-guard        # answer y to install the Python dependencies
+hermes plugins install bytecakelake/subagent-routing-kit#adapters/hermes/plugin/routing-kit
+hermes plugins enable routing-kit        # answer y to install the Python dependencies
 hermes routing-kit doctor                  # check dependencies and bundled scripts
 ```
 
-Then ask your agent to build the map, for example: "Set up my subagent model map. I have ChatGPT Plus and Claude Pro; avoid metered models unless nothing else fits." The bundled skill `routing-guard:model-map` tells the agent how to curate routes, check them and apply them. To do it yourself:
+Then ask your agent to build the map, for example: "Set up my subagent model map. I have ChatGPT Plus and Claude Pro; avoid metered models unless nothing else fits." The bundled skill `routing-kit:model-map` tells the agent how to curate routes, check them and apply them. To do it yourself:
 
 ```powershell
 hermes routing-kit catalog --channel chatgpt-plan --plan plus   # models your plan offers, with capabilities
@@ -39,7 +39,7 @@ hermes routing-kit apply --file map.json --apply                # back up config
 hermes routing-kit check                                        # after editing config.yaml by hand
 ```
 
-Restart the gateway to load a new map (it ends running conversations), then open a **new session** so the delegation tool lists the new routes. `hermes routing-kit latest` reports newer versions of the pinned models; updating the plugin never changes your map. Commands, settings, verification and rollback: [`adapters/hermes/plugin/routing-guard/README.md`](adapters/hermes/plugin/routing-guard/README.md).
+Restart the gateway to load a new map (it ends running conversations), then open a **new session** so the delegation tool lists the new routes. `hermes routing-kit latest` reports newer versions of the pinned models; updating the plugin never changes your map. Commands, settings, verification and rollback: [`adapters/hermes/plugin/routing-kit/README.md`](adapters/hermes/plugin/routing-kit/README.md).
 
 ## How it works
 
